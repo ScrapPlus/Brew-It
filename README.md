@@ -10,6 +10,17 @@ Version 1.2.0 adds a random minigame option and batch brewing.
 
 Brew It - An Alchemy Mini Game was created by **kuroishitam**, who published it on Nexus Mods: [Brew It - An Alchemy Mini Game](https://www.nexusmods.com/skyrimspecialedition/mods/200901). All credit for the original mod and its design goes to them. This repository is a community-maintained source for it (Magelight UI port, in-game settings page, fixes and additions) and is not an official release by the original author. Please get the mod itself from the Nexus page and support the author there.
 
+## Licence
+
+The original author released this mod under the **GNU General Public License v3.0**, so this modified version is also licensed under GPL-3.0: see [`LICENSE`](LICENSE). You may use, change and share it under those terms, and any version you distribute must stay under GPL-3.0 with its source available.
+
+Changes from the original release (GPL-3.0 section 5a):
+
+- 2026-12: 1.1.0, ported to Magelight UI from the PrismaUI source; in-game Magelight settings page opened from Risa's All In One Menu.
+- 2026-12: 1.2.0, random minigame option and batch brewing.
+
+Bundled third-party files keep their own licences (for example `MagelightUI_API.h`, MIT, (c) 2026 Severause).
+
 ## Random minigame (1.2.0)
 With "Random minigame" on, every brew picks one of the ticked minigames (heat control, stirring rhythm, mortar
 grinding), never the same one twice in a row when there is a choice. Off by default; the single chosen minigame is used then.
