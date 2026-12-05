@@ -18,6 +18,18 @@ namespace Settings {
         bool enabled = true;
         int minigame = 0;  // 0 = heat control, 1 = stirring rhythm, 2 = mortar grinding
 
+        // random minigame: each brew picks one of the ticked minigames (never the same twice in a row when it can)
+        bool randomMinigame = false;
+        bool randomHeat = true;
+        bool randomRhythm = true;
+        bool randomMortar = true;
+
+        // batch brewing: after a craft, choose how many of the same potion to brew from the ingredients you have.
+        // One minigame decides the quality of the whole batch.
+        bool batchEnabled = true;
+        int batchMax = 25;            // most potions in one batch (1 = off), up to 100
+        bool batchExperience = true;  // the extra potions give Alchemy experience as if crafted one by one
+
         // heat control
         float durationSeconds = 14.f;
 

@@ -26,13 +26,37 @@ namespace SettingsMenu {
             auto& c = Settings::cfg;
             std::vector<SP::Page> pages;
 
-            pages.push_back({"General", {
+            std::vector<SP::Item> general{
                 SP::Toggle("enabled", "Enable brewing minigame", c.enabled, "Off = vanilla alchemy."),
-                SP::Choice("minigame", "Minigame", c.minigame, {"Heat control", "Stirring rhythm", "Mortar grinding"},
-                           "Which minigame opens when you craft a potion. Each has its own page."),
-                SP::Header("Defaults"),
-                SP::Button("reset", "Reset to defaults", [] { Settings::ResetToDefaults(); }, "Puts every Brew It setting back to its default.", true),
-            }});
+                SP::Header("Minigame"),
+                SP::Toggle("randomMinigame", "Random minigame each brew", c.randomMinigame,
+                           "Every brew picks one of the ticked minigames below, never the same one twice in a row."),
+            };
+            if (c.randomMinigame) {
+                general.push_back(SP::Toggle("randomHeat", "Heat control can come up", c.randomHeat));
+                general.push_back(SP::Toggle("randomRhythm", "Stirring rhythm can come up", c.randomRhythm));
+                general.push_back(SP::Toggle("randomMortar", "Mortar grinding can come up", c.randomMortar));
+                if (!c.randomHeat && !c.randomRhythm && !c.randomMortar) {
+                    general.push_back(SP::Note("Nothing ticked: the minigame chosen below is used."));
+                }
+            }
+            general.push_back(SP::Choice("minigame", c.randomMinigame ? "Minigame when random is off" : "Minigame", c.minigame,
+                                         {"Heat control", "Stirring rhythm", "Mortar grinding"},
+                                         "Which minigame opens when you craft a potion. Each has its own page."));
+            general.push_back(SP::Header("Batch brewing"));
+            general.push_back(SP::Toggle("batchEnabled", "Batch brewing", c.batchEnabled,
+                                         "After a craft, choose how many of the same potion to brew from the ingredients you have. "
+                                         "One minigame decides the quality of the whole batch."));
+            if (c.batchEnabled) {
+                general.push_back(SP::SliderI("batchMax", "Largest batch", c.batchMax, 2, 100, " potions",
+                                              "The most potions one batch can make, the first one included."));
+                general.push_back(SP::Toggle("batchExperience", "Extra potions give Alchemy experience", c.batchExperience,
+                                             "As if each potion had been crafted on its own."));
+            }
+            general.push_back(SP::Header("Defaults"));
+            general.push_back(SP::Button("reset", "Reset to defaults", [] { Settings::ResetToDefaults(); },
+                                         "Puts every Brew It setting back to its default.", true));
+            pages.push_back({"General", std::move(general)});
 
             pages.push_back({"Heat Control", {
                 SP::SliderF("durationSeconds", "Brew duration", c.durationSeconds, 5, 30, 1, 0, " s", "How long the heat has to be controlled."),

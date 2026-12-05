@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brew It - Batch</title>
+<!--
+  Batch brewing: shown after a potion is crafted when more of it can be made.
+  The plugin calls brewBatchOpen({potionName, ingredients:[...], max, crafted}); the page answers
+  brewBatchChoose("<total>") with the number of potions in total (the one already made included).
+  Esc (Magelight's UI-mode exit) brews just the one already made. Opened in a browser it shows a demo.
+-->
+<style>
+  :root { --accent: #6aa84f; --accent-dim: rgba(106, 168, 79, 0.35); --bg: rgba(14, 16, 13, 0.95);
+    --line: rgba(230, 255, 220, 0.10); --text: #e8eee2; --muted: #9fa99a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; color: var(--text);
+    font-family: "Segoe UI", "Trebuchet MS", sans-serif; user-select: none; overflow: hidden; }
+  #shade { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); }
+  #card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, 90vw);
+    background: var(--bg); border: 1px solid var(--accent-dim); border-radius: 10px; padding: 22px 26px 20px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7); display: none; }
+  #card.on { display: block; }
+  .kicker { color: var(--accent); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
+  h1 { margin: 4px 0 2px; font-size: 22px; font-weight: 600; }
+  .ings { color: var(--muted); font-size: 13.5px; margin-bottom: 18px; line-height: 1.4; }
+  .count { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 8px 0 6px; }
+  .num { font-size: 44px; font-weight: 600; min-width: 90px; text-align: center; font-variant-numeric: tabular-nums; }
+  .step { width: 42px; height: 42px; border-radius: 8px; border: 1px solid var(--line); background: transparent;
+    color: var(--text); font-size: 22px; cursor: pointer; }
+  .step:hover { border-color: var(--accent); color: var(--accent); }
+  .track { height: 26px; position: relative; cursor: pointer; margin: 10px 4px 4px; }
+  .rail { position: absolute; left: 0; right: 0; top: 11px; height: 4px; border-radius: 2px; background: #2e352b; }
+  .fill { position: absolute; left: 0; top: 11px; height: 4px; border-radius: 2px; background: var(--accent); }
+  .knob { position: absolute; top: 4px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%;
+    background: #f2fbea; box-shadow: 0 0 0 3px var(--accent-dim); }
+  .ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin: 0 4px 14px; }
+  .quick { display: flex; gap: 6px; justify-content: center; margin-bottom: 18px; }
+  .quick button { padding: 5px 12px; border-radius: 5px; border: 1px solid var(--line); background: transparent;
+    color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+  .quick button:hover { color: var(--text); border-color: var(--accent-dim); }
+  .actions { display: flex; gap: 10px; }
+  .actions button { flex: 1; padding: 11px 0; border-radius: 7px; font: inherit; font-size: 15px; cursor: pointer; }
+  #one { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+  #one:hover { color: var(--text); border-color: var(--accent-dim); }
+  #go { background: var(--accent); border: 1px solid var(--accent); color: #0f150c; font-weight: 600; }
+  #go:hover { filter: brightness(1.1); }
+  .hint { color: var(--muted); font-size: 12px; text-align: center; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div id="shade"></div>
+<div id="card">
+  <div class="kicker">Batch brewing</div>
+  <h1 id="name">Potion</h1>
+  <div class="ings" id="ings"></div>
+  <div class="count">
+    <button class="step" id="minus">&minus;</button>
+    <div class="num" id="num">1</div>
+    <button class="step" id="plus">+</button>
+  </div>
+  <div class="track" id="track"><div class="rail"></div><div class="fill" id="fill"></div><div class="knob" id="knob"></div></div>
+  <div class="ends"><span>1</span><span id="maxLbl">1</span></div>
+  <div class="quick" id="quick"></div>
+  <div class="actions">
+    <button id="one">Just this one</button>
+    <button id="go">Brew 1</button>
+  </div>
+  <div class="hint">One minigame decides the quality of the whole batch &middot; &larr; &rarr; to change &middot; Enter to brew &middot; Esc for just one</div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var max = 1, n = 1, open = false;
+  var $ = function (id) { return document.getElementById(id); };
+  function sound(k) { try { if (window.magelight && window.magelight.sound) window.magelight.sound(k); } catch (e) {} }
+
+  function draw() {
+    $('num').textContent = n;
+    $('go').textContent = n === 1 ? 'Brew 1' : 'Brew ' + n;
+    var t = max > 1 ? (n - 1) / (max - 1) : 0;
+    $('fill').style.width = (t * 100) + '%';
+    $('knob').style.left = (t * 100) + '%';
+  }
+  function set(v) { v = Math.max(1, Math.min(max, Math.round(v))); if (v !== n) { n = v; draw(); } }
+
+  function choose(total) {
+    if (!open) return;
+    open = false;
+    $('card').className = '';
+    sound('ok');
+    if (typeof window.brewBatchChoose === 'function') window.brewBatchChoose(String(total));
+    else setTimeout(demo, 800);
+  }
+
+  window.brewBatchOpen = function (info) {
+    if (typeof info === 'string') { try { info = JSON.parse(info); } catch (e) { return; } }
+    if (!info) return;
+    max = Math.max(1, info.max | 0);
+    n = max;  // most people want all they can make
+    $('name').textContent = info.potionName || 'Potion';
+    var ings = info.ingredients || [];
+    $('ings').textContent = (ings.length ? ings.join(' · ') + ' — ' : '') +
+      'enough for ' + max + ' potion' + (max === 1 ? '' : 's') + ' in total';
+    $('maxLbl').textContent = max;
+    var quick = $('quick');
+    quick.innerHTML = '';
+    [5, 10, 25, 50].filter(function (q) { return q < max; }).concat([max]).forEach(function (q) {
+      var b = document.createElement('button');
+      b.textContent = q === max ? 'All (' + max + ')' : q;
+      b.onclick = function () { set(q); sound('ok'); };
+      quick.appendChild(b);
+    });
+    draw();
+    open = true;
+    $('card').className = 'on';
+  };
+
+  $('minus').onclick = function () { set(n - 1); sound('ok'); };
+  $('plus').onclick = function () { set(n + 1); sound('ok'); };
+  $('go').onclick = function () { choose(n); };
+  $('one').onclick = function () { choose(1); };
+
+  var dragging = false;
+  function fromX(x) {
+    var r = $('track').getBoundingClientRect();
+    var t = r.width > 0 ? (x - r.left) / r.width : 0;
+    set(1 + Math.max(0, Math.min(1, t)) * (max - 1));
+  }
+  $('track').onmousedown = function (e) { dragging = true; fromX(e.clientX); e.preventDefault(); };
+  window.addEventListener('mousemove', function (e) { if (dragging) fromX(e.clientX); });
+  window.addEventListener('mouseup', function () { dragging = false; });
+
+  document.addEventListener('keydown', function (e) {
+    if (!open) return;
+    var k = e.keyCode || e.which;
+    if (k === 37 || k === 65 || k === 40) { set(n - (e.shiftKey ? 10 : 1)); e.preventDefault(); }
+    else if (k === 39 || k === 68 || k === 38) { set(n + (e.shiftKey ? 10 : 1)); e.preventDefault(); }
+    else if (k === 13 || k === 32) { choose(n); e.preventDefault(); }
+  });
+
+  function demo() {
+    window.brewBatchOpen({ potionName: 'Potion of Restore Health', ingredients: ['Blue Mountain Flower', 'Wheat'], max: 17, crafted: 1 });
+  }
+  setTimeout(function () {
+    if (typeof window.brewBatchChoose !== 'function' && !window.magelight) demo();
+  }, 300);
+})();
+</script>
+</body>
+</html>

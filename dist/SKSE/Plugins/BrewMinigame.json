@@ -1,6 +1,13 @@
 {
   "enabled": true,
   "minigame": "heat",
+  "randomMinigame": false,
+  "randomHeat": true,
+  "randomRhythm": true,
+  "randomMortar": true,
+  "batchEnabled": true,
+  "batchMax": 25,
+  "batchExperience": true,
   "durationSeconds": 14,
   "zoneWidthAtSkill0": 0.12,
   "zoneWidthAtSkill100": 0.3,
@@ -42,10 +49,30 @@
   "mortarCoolPerSecond": 0.25,
   "mortarLockoutSeconds": 2.5,
   "tiers": [
-    { "name": "Failed", "minScore": 0.0, "multiplier": 0.0 },
-    { "name": "Success", "minScore": 0.35, "multiplier": 1.0 },
-    { "name": "Great", "minScore": 0.55, "multiplier": 1.25 },
-    { "name": "Excellent", "minScore": 0.75, "multiplier": 1.5 },
-    { "name": "Perfect", "minScore": 0.9, "multiplier": 1.75 }
+    {
+      "name": "Failed",
+      "minScore": 0.0,
+      "multiplier": 0.0
+    },
+    {
+      "name": "Success",
+      "minScore": 0.35,
+      "multiplier": 1.0
+    },
+    {
+      "name": "Great",
+      "minScore": 0.55,
+      "multiplier": 1.25
+    },
+    {
+      "name": "Excellent",
+      "minScore": 0.75,
+      "multiplier": 1.5
+    },
+    {
+      "name": "Perfect",
+      "minScore": 0.9,
+      "multiplier": 1.75
+    }
   ]
 }

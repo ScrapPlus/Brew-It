@@ -37,6 +37,29 @@ namespace {
         MarkIfChanged(ImGuiMCP::RadioButton("Stirring rhythm##game1", &cfg.minigame, 1));
         ImGuiMCP::SameLine();
         MarkIfChanged(ImGuiMCP::RadioButton("Mortar grinding##game2", &cfg.minigame, 2));
+
+        MarkIfChanged(ImGuiMCP::Checkbox("Random minigame each brew##random", &cfg.randomMinigame));
+        if (ImGuiMCP::IsItemHovered()) {
+            ImGuiMCP::SetTooltip("%s", "Every brew picks one of the ticked minigames, never the same one twice in a row.");
+        }
+        if (cfg.randomMinigame) {
+            MarkIfChanged(ImGuiMCP::Checkbox("Heat control##rheat", &cfg.randomHeat));
+            ImGuiMCP::SameLine();
+            MarkIfChanged(ImGuiMCP::Checkbox("Stirring rhythm##rrhythm", &cfg.randomRhythm));
+            ImGuiMCP::SameLine();
+            MarkIfChanged(ImGuiMCP::Checkbox("Mortar grinding##rmortar", &cfg.randomMortar));
+        }
+
+        ImGuiMCP::SeparatorText("Batch brewing");
+        MarkIfChanged(ImGuiMCP::Checkbox("Batch brewing##batch", &cfg.batchEnabled));
+        if (ImGuiMCP::IsItemHovered()) {
+            ImGuiMCP::SetTooltip("%s", "After a craft, choose how many of the same potion to brew from the ingredients you have. "
+                                       "One minigame decides the quality of the whole batch.");
+        }
+        if (cfg.batchEnabled) {
+            MarkIfChanged(SliderI("Largest batch##batchmax", &cfg.batchMax, 2, 100, "%d potions", nullptr));
+            MarkIfChanged(ImGuiMCP::Checkbox("Extra potions give Alchemy experience##batchxp", &cfg.batchExperience));
+        }
     }
 
     void RenderHeatGeneral(Settings::Values& cfg) {

@@ -29,6 +29,13 @@ void Settings::Load() {
         const auto mode = json.value("minigame", std::string{"heat"});
         cfg.minigame = mode == "rhythm" ? 1 : mode == "mortar" ? 2 : 0;
     }
+    cfg.randomMinigame = json.value("randomMinigame", cfg.randomMinigame);
+    cfg.randomHeat = json.value("randomHeat", cfg.randomHeat);
+    cfg.randomRhythm = json.value("randomRhythm", cfg.randomRhythm);
+    cfg.randomMortar = json.value("randomMortar", cfg.randomMortar);
+    cfg.batchEnabled = json.value("batchEnabled", cfg.batchEnabled);
+    cfg.batchMax = std::clamp(json.value("batchMax", cfg.batchMax), 1, 100);
+    cfg.batchExperience = json.value("batchExperience", cfg.batchExperience);
     cfg.durationSeconds = std::clamp(json.value("durationSeconds", cfg.durationSeconds), 5.f, 40.f);
     cfg.zoneWidthAtSkill0 = std::clamp(json.value("zoneWidthAtSkill0", cfg.zoneWidthAtSkill0), 0.05f, 0.9f);
     cfg.zoneWidthAtSkill100 = std::clamp(json.value("zoneWidthAtSkill100", cfg.zoneWidthAtSkill100), 0.05f, 0.9f);
@@ -102,6 +109,13 @@ void Settings::Save() {
 
     const nlohmann::json json = {{"enabled", cfg.enabled},
                                  {"minigame", cfg.minigame == 1 ? "rhythm" : cfg.minigame == 2 ? "mortar" : "heat"},
+                                 {"randomMinigame", cfg.randomMinigame},
+                                 {"randomHeat", cfg.randomHeat},
+                                 {"randomRhythm", cfg.randomRhythm},
+                                 {"randomMortar", cfg.randomMortar},
+                                 {"batchEnabled", cfg.batchEnabled},
+                                 {"batchMax", cfg.batchMax},
+                                 {"batchExperience", cfg.batchExperience},
                                  {"durationSeconds", cfg.durationSeconds},
                                  {"zoneWidthAtSkill0", cfg.zoneWidthAtSkill0},
                                  {"zoneWidthAtSkill100", cfg.zoneWidthAtSkill100},

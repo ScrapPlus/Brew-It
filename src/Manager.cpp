@@ -2,9 +2,11 @@
 
 #include <atomic>
 #include <chrono>
+#include <climits>
 #include <cmath>
 #include <filesystem>
 #include <memory>
+#include <random>
 #include <nlohmann/json.hpp>
 
 #include "Potion.h"
@@ -21,6 +23,8 @@ namespace {
     struct PendingBrew {
         RE::FormID potionID{0};
         std::int32_t count{0};
+        std::vector<RE::FormID> ingredients;       // every ingredient the craft consumed (one of each per potion)
+        std::vector<std::string> ingredientNames;  // the ones that shaped the potion, for the mortar
     };
 
     namespace ML = MAGELIGHT_API;
@@ -35,6 +39,14 @@ namespace {
     std::optional<PendingBrew> g_pending;  // only touched on the game's main thread
     bool g_running = false;                // a minigame view is up for g_pending
     bool g_entered = false;                // UIModeEntered seen for this run
+
+    // Batch brewing: a small page that asks how many potions to brew before the minigame starts.
+    constexpr const char* kBatchViewName = "BrewBatch";
+    ML::ViewId g_batchView = 0;
+    std::atomic<bool> g_batchFailed{false};
+    bool g_picking = false;  // the batch page holds the screen for g_pending
+
+    int g_lastGame = -1;  // the last minigame played, so the random pick avoids repeats
 
     struct UsedIngredient {
         RE::FormID id{0};
@@ -73,6 +85,16 @@ namespace {
         return names;
     }
 
+    std::vector<RE::FormID> RecentIngredientIDs() {
+        const auto now = std::chrono::steady_clock::now();
+        std::vector<RE::FormID> ids;
+        for (const auto& used : g_usedIngredients) {
+            if (now - used.when > std::chrono::seconds(3)) continue;
+            if (std::ranges::find(ids, used.id) == ids.end()) ids.push_back(used.id);
+        }
+        return ids;
+    }
+
     // Shows a message in the top-left corner by calling Papyrus Debug.Notification (works on every CommonLibSSE-NG version).
     void Notify(const std::string& text) {
         logger::info("{}", text);
@@ -83,6 +105,34 @@ namespace {
     }
 
     int SelectedGame() { return std::clamp(Settings::cfg.minigame, 0, 2); }
+
+    bool ViewUsable(int i);
+
+    bool InRandomPool(int game) {
+        const auto& cfg = Settings::cfg;
+        return game == kHeat ? cfg.randomHeat : game == kRhythm ? cfg.randomRhythm : cfg.randomMortar;
+    }
+
+    // The minigame for the next brew: the chosen one, or (random mode) one of the enabled ones, avoiding
+    // the last one played when there is a choice. -1 = none can run.
+    int PickGame() {
+        if (!Settings::cfg.randomMinigame) return ViewUsable(SelectedGame()) ? SelectedGame() : -1;
+        std::vector<int> pool;
+        for (int g = 0; g < 3; ++g) {
+            if (InRandomPool(g) && ViewUsable(g)) pool.push_back(g);
+        }
+        if (pool.empty()) return ViewUsable(SelectedGame()) ? SelectedGame() : -1;  // nothing ticked: the chosen one
+        if (pool.size() > 1) std::erase(pool, g_lastGame);
+        static std::mt19937 rng{std::random_device{}()};
+        return pool[std::uniform_int_distribution<std::size_t>(0, pool.size() - 1)(rng)];
+    }
+
+    bool AnyGameUsable() {
+        for (int g = 0; g < 3; ++g) {
+            if (ViewUsable(g)) return true;
+        }
+        return false;
+    }
 
     nlohmann::json TiersJson() {
         nlohmann::json tiers = nlohmann::json::array();
@@ -188,13 +238,15 @@ namespace {
     void StartMinigame() {
         if (!g_pending) return;
         const auto* potion = RE::TESForm::LookupByID<RE::AlchemyItem>(g_pending->potionID);
-        if (!potion || !ViewUsable(SelectedGame())) {
+        const int game = PickGame();
+        if (!potion || game < 0) {
             g_pending.reset();
             return;
         }
 
-        g_active = SelectedGame();
-        const auto ingredientNames = TakeUsedIngredientNames(potion);
+        g_active = game;
+        g_lastGame = game;
+        const auto& ingredientNames = g_pending->ingredientNames;
         const auto params = g_active == kRhythm   ? BuildRhythmParams(potion)
                             : g_active == kMortar ? BuildMortarParams(potion, ingredientNames)
                                                   : BuildHeatParams(potion);
@@ -210,6 +262,10 @@ namespace {
             g_pending.reset();
             return;
         }
+        if (g_picking) {
+            g_picking = false;
+            g_ml->ShowView(g_batchView, false);  // UI mode switched in place from the batch page
+        }
         g_running = true;
         g_entered = false;
         g_ml->RaiseView(view);
@@ -218,11 +274,124 @@ namespace {
         g_ml->InvokeJS(view, script.c_str());
     }
 
+    // ---- batch brewing
+
+    // How many more potions the player can brew with the same ingredients (one of each per potion).
+    int ExtraSetsAvailable(const PendingBrew& brew) {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player || brew.ingredients.empty()) return 0;
+        const auto counts = player->GetInventoryCounts([&](RE::TESBoundObject& obj) {
+            return std::ranges::find(brew.ingredients, obj.GetFormID()) != brew.ingredients.end();
+        });
+        int sets = INT_MAX;
+        for (const auto id : brew.ingredients) {
+            int have = 0;
+            for (const auto& [obj, n] : counts) {
+                if (obj && obj->GetFormID() == id) have = n;
+            }
+            sets = std::min(sets, have);
+        }
+        return sets == INT_MAX ? 0 : std::max(0, sets);
+    }
+
+    // Largest batch (potions in total, the one already crafted included) the player can brew now.
+    int BatchLimit(const PendingBrew& brew) {
+        const int cap = std::clamp(Settings::cfg.batchMax, 1, 100);
+        return std::clamp(1 + ExtraSetsAvailable(brew), 1, cap);
+    }
+
+    // Brews `extra` more of the pending potion: takes one of each ingredient per potion and adds the plain
+    // potions. The minigame then decides the quality of the whole batch.
+    void BrewExtra(int extra) {
+        if (!g_pending || extra <= 0) return;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* potion = RE::TESForm::LookupByID<RE::AlchemyItem>(g_pending->potionID);
+        if (!player || !potion) return;
+        extra = std::min(extra, ExtraSetsAvailable(*g_pending));
+        if (extra <= 0) return;
+        for (const auto id : g_pending->ingredients) {
+            if (auto* ingredient = RE::TESForm::LookupByID<RE::IngredientItem>(id)) {
+                player->RemoveItem(ingredient, extra, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+            }
+        }
+        player->AddObjectToContainer(potion, nullptr, extra, nullptr);
+        g_pending->count += extra;
+        if (Settings::cfg.batchExperience) {
+            // vanilla grants Alchemy experience per crafted potion, scaled by its value
+            player->AddSkillExperience(RE::ActorValue::kAlchemy, static_cast<float>(potion->GetGoldValue()) * extra);
+        }
+        g_usedIngredients.clear();  // our own removals are not a new craft
+        logger::info("Batch: brewed {} more {} ({} in total)", extra, potion->GetName(), g_pending->count);
+    }
+
+    // The batch page answered (or was left): brew the extras, then play the minigame for the whole batch.
+    void OnBatchChosen(int total) {
+        if (!g_picking || !g_pending) return;
+        BrewExtra(std::clamp(total, 1, BatchLimit(*g_pending)) - 1);
+        StartMinigame();  // switches UI mode in place from the batch page
+        if (g_picking) {   // the minigame could not start: let go of the batch page too
+            g_picking = false;
+            if (HasUiModeCancel()) g_ml->CancelUIModeRequest(g_mod);
+            g_ml->ReleaseUIMode(g_mod);
+            g_ml->ShowView(g_batchView, false);
+        }
+    }
+
+    void OnBatchChosenGameThread(void* user) {
+        const auto total = static_cast<int>(reinterpret_cast<std::intptr_t>(user));
+        OnBatchChosen(total);
+    }
+
+    // Batch page -> C++ (render/page thread): "<count>"
+    void OnBatchJs(ML::ViewId, const char* data, void*) {
+        int total = 1;
+        try {
+            total = std::stoi(data ? data : "1");
+        } catch (...) {
+        }
+        total = std::clamp(total, 1, 100);
+        if (g_ml) g_ml->PostGameTask(&OnBatchChosenGameThread, reinterpret_cast<void*>(static_cast<std::intptr_t>(total)));
+    }
+
+    bool BatchUsable() { return g_ml && g_batchView && !g_dead && !g_batchFailed && g_ml->IsViewValid(g_batchView); }
+
+    // First step of a brew: ask for the batch size when more potions can be made, else go straight to the minigame.
+    void BeginBrew() {
+        if (!g_pending) return;
+        const auto* potion = RE::TESForm::LookupByID<RE::AlchemyItem>(g_pending->potionID);
+        const int limit = potion && Settings::cfg.batchEnabled && BatchUsable() ? BatchLimit(*g_pending) : 1;
+        if (limit <= 1) {
+            StartMinigame();
+            return;
+        }
+        nlohmann::json names = nlohmann::json::array();
+        for (const auto id : g_pending->ingredients) {
+            if (const auto* ingredient = RE::TESForm::LookupByID<RE::IngredientItem>(id)) names.push_back(ingredient->GetName());
+        }
+        const nlohmann::json info{{"potionName", potion->GetName()}, {"ingredients", names}, {"max", limit},
+                                  {"crafted", g_pending->count}};
+        g_ml->ShowView(g_batchView, true);
+        if (g_ml->RequestUIMode(g_batchView, ML::kUIModeFlagNoTextEntry) != ML::Result::Ok) {
+            g_ml->ShowView(g_batchView, false);
+            StartMinigame();  // will report the busy screen and keep the plain potion
+            return;
+        }
+        g_picking = true;
+        g_ml->RaiseView(g_batchView);
+        const std::string script =
+            "brewBatchOpen(" + info.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace) + ")";
+        g_ml->InvokeJS(g_batchView, script.c_str());
+    }
+
     // The player left the minigame without finishing it (Esc, the host's toggle key, a load).
     // Nothing is lost: the plain potion they crafted stays.
     void CancelBrew() {
         if (!g_pending) return;
         g_pending.reset();
+        if (g_picking) {
+            g_picking = false;
+            g_ml->ShowView(g_batchView, false);
+        }
         HideActive();
         Notify("Brewing cancelled.");
     }
@@ -303,6 +472,31 @@ namespace {
             CancelBrew();
             return;
         }
+        if (g_batchView && ev->view == g_batchView) {
+            switch (ev->type) {
+                case ML::Event::ViewLoadFailed:
+                    g_batchFailed = true;
+                    logger::error("The batch page failed to load: {}", ev->detail ? ev->detail : "");
+                    if (g_picking) {
+                        g_picking = false;
+                        g_ml->ShowView(g_batchView, false);
+                        StartMinigame();
+                    }
+                    break;
+                case ML::Event::UIModeExited:
+                case ML::Event::UIModeRefused:
+                    // Esc on the batch page: brew just the one potion already made
+                    if (g_picking && g_pending) {
+                        g_picking = false;
+                        g_ml->ShowView(g_batchView, false);
+                        StartMinigame();
+                    }
+                    break;
+                default:
+                    break;
+            }
+            return;
+        }
         int index = -1;
         for (int i = 0; i < 3; ++i) {
             if (g_views[i] && ev->view == g_views[i]) index = i;
@@ -364,7 +558,7 @@ bool Manager::Init() {
     md.size = sizeof(md);
     md.modId = "BrewMinigame";
     md.displayName = "Brew It";
-    md.modVersion = ML::PackVersion(1, 1, 0);
+    md.modVersion = ML::PackVersion(1, 2, 0);
     md.minHostVersion = kMinHost;
     md.callbackThread = ML::CallbackThread::GameThread;
     md.onEvent = &OnEvent;
@@ -399,6 +593,26 @@ bool Manager::Init() {
         logger::info("View {} created", kViewNames[i]);
         any = true;
     }
+
+    {
+        const auto page = PagePath(kBatchViewName);
+        ML::ViewDesc vd{};
+        vd.size = sizeof(vd);
+        vd.name = kBatchViewName;
+        vd.htmlPath = page.c_str();
+        vd.anchor = ML::Anchor::TopLeft;
+        vd.fullscreen = true;
+        vd.clickThrough = false;
+        vd.startVisible = false;
+        vd.layer = ML::Layer::System;
+        if (g_ml->CreateViewEx(g_mod, &vd, &g_batchView) != ML::Result::Ok || !g_batchView) {
+            g_batchView = 0;
+            logger::warn("Batch page refused: {} (batch brewing is off)", g_ml->GetLastErrorMessage ? g_ml->GetLastErrorMessage(g_mod) : "");
+        } else {
+            g_ml->RegisterJSListenerEx(g_batchView, "brewBatchChoose", &OnBatchJs, nullptr);
+            logger::info("View {} created", kBatchViewName);
+        }
+    }
     return any;
 }
 
@@ -412,8 +626,11 @@ void Manager::NoteIngredientUsed(const RE::IngredientItem* ingredient) {
 void Manager::ClearUsedIngredients() { g_usedIngredients.clear(); }
 
 void Manager::OnPotionCrafted(RE::AlchemyItem* potion, std::int32_t count) {
-    if (!Settings::cfg.enabled || !ViewUsable(SelectedGame()) || g_pending || !potion) return;
+    if (!Settings::cfg.enabled || !AnyGameUsable() || g_pending || !potion) return;
 
-    g_pending = PendingBrew{potion->GetFormID(), count};
-    SKSE::GetTaskInterface()->AddTask([] { StartMinigame(); });
+    PendingBrew brew{potion->GetFormID(), count};
+    brew.ingredients = RecentIngredientIDs();
+    brew.ingredientNames = TakeUsedIngredientNames(potion);  // clears the list
+    g_pending = std::move(brew);
+    SKSE::GetTaskInterface()->AddTask([] { BeginBrew(); });
 }
