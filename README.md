@@ -1,8 +1,25 @@
-# BrewMinigame
+# Brew It - An Alchemy Mini Game (BrewMinigame)
 
 SKSE plugin (CommonLibSSE-NG, built from SKSE_template_QY) that adds a minigame to alchemy: heat control,
-stirring rhythm or mortar grinding (pick one in the settings). The minigame screens are web views rendered by Prisma UI; settings live on
-an SKSE Menu Framework page.
+stirring rhythm or mortar grinding. The minigame screens are web views hosted by Magelight UI. Settings are on an
+in-game Magelight page opened from Risa's All In One Menu, and on an SKSE Menu Framework page.
+
+Version 1.2.0 adds a random minigame option and batch brewing.
+
+## Credits
+
+Brew It - An Alchemy Mini Game was created by **kuroishitam**, who published it on Nexus Mods: [Brew It - An Alchemy Mini Game](https://www.nexusmods.com/skyrimspecialedition/mods/200901). All credit for the original mod and its design goes to them. This repository is a community-maintained source for it (Magelight UI port, in-game settings page, fixes and additions) and is not an official release by the original author. Please get the mod itself from the Nexus page and support the author there.
+
+## Random minigame (1.2.0)
+With "Random minigame" on, every brew picks one of the ticked minigames (heat control, stirring rhythm, mortar
+grinding), never the same one twice in a row when there is a choice. Off by default; the single chosen minigame is used then.
+
+## Batch brewing (1.2.0)
+After a craft, if you have the ingredients for more of the same potion, a "Batch brewing" window asks how many to make
+in total (arrow keys or the slider, Enter to brew, Esc for just the one). One minigame then decides the quality of the
+whole batch. The ingredients for the extra potions are taken from your inventory, and with "Extra potions give Alchemy
+experience" on they give experience as if each had been crafted by hand. The largest batch is set in the settings (25 by
+default, up to 100); batch brewing can be switched off.
 
 ## Look
 All three minigame screens use a Skyrim-style menu look: dark translucent panels with thin white lines, spaced capital
@@ -27,7 +44,7 @@ Higher Alchemy gives a bigger pestle and fewer passes; potions with more effects
 The share of the mixture ground when time runs out sets the result (grinding everything is a perfect brew).
 Mouse only.
 
-Two optional add-ons can be switched on separately in the settings (both are off by default):
+Two optional add-ons can be switched on separately in the settings (both are on by default since 1.1.0):
 - Rim hazard: pushing the pestle into the rim of the mortar counts as a hit and costs a little quality. Too many hits
   crack the mortar and the brew is lost.
 - Pressure: hold the left mouse button to grind faster. Pressing heats the mixture; when the heat bar fills, pressing
@@ -47,11 +64,11 @@ Boosted potions are new potion forms named like `Potion of Healing (Excellent)`.
 Magnitude is scaled; for effects without magnitude (e.g. Invisibility) the duration is scaled instead.
 
 ## Settings
-Open the mod control panel (SKSE Menu Framework) and pick "Brew Minigame / Settings". Changes are saved when you press
-Save or close the menu. Everything is also in `Data/SKSE/Plugins/BrewMinigame.json`, which is used on its own if the
-Menu Framework is not installed.
+Open Risa's All In One Menu and pick "Brew It Settings" for the in-game Magelight page; changes are saved as you make
+them. The same settings are on the SKSE Menu Framework page "Brew Minigame / Settings" (saved when you press Save or
+close the menu). Everything is stored in `Data/SKSE/Plugins/BrewMinigame.json`.
 
-- General: enable, brew duration
+- General: enable, brew duration, minigame choice, random minigame, batch brewing
 - Difficulty: sweet spot size at Alchemy 0 and 100, sweet spot speed, extra speed and shrink per additional effect, gusts
 - Overheating: overheat level, penalty per second, boil-over time (0 = never)
 - Mortar grinding: duration, lump count and toughness, pestle size, grinding needed per pass, circling requirement,
@@ -61,9 +78,11 @@ Menu Framework is not installed.
 
 ## Requirements
 - Skyrim SE/AE, SKSE, Address Library
-- Prisma UI (https://www.nexusmods.com/skyrimspecialedition/mods/148718)
-- SKSE Menu Framework (optional, for the settings page)
-- To build: everything in the template README. `PrismaUI_API.h` and `SKSEMenuFramework.h` are already in `include/`.
+- [Magelight UI](https://github.com/Severause/MagelightUI) 1.5.0 or newer (hosts the minigame pages)
+- Risa's All In One Menu (optional, opens the in-game settings page)
+- SKSE Menu Framework (optional, for the Menu Framework settings page)
+- To build: Visual Studio 2022, vcpkg and a CommonLibSSE-NG checkout. `MagelightUI_API.h`, `RisaMenuIntegrationAPI.h`
+  and `SKSEMenuFramework.h` are already in `include/`. `build.ps1` builds the release DLL (paths are parameters at the top).
 
 ## Build
 ```
@@ -72,14 +91,17 @@ cmake --build build/release
 ```
 Then install the DLL together with the contents of `dist/`:
 - `dist/SKSE/Plugins/BrewMinigame.json`  -> `Data/SKSE/Plugins/`
-- `dist/PrismaUI/views/BrewMinigame/`, `BrewRhythm/` and `BrewMortar/` -> `Data/PrismaUI/views/`
+- `dist/Magelight/BrewMinigame/views/` (BrewMinigame, BrewRhythm, BrewMortar, BrewBatch, settings) -> `Data/Magelight/BrewMinigame/views/`
 
 ## Testing the minigame without the game
-Open `dist/PrismaUI/views/BrewMinigame/index.html` or `.../BrewRhythm/index.html` or `.../BrewMortar/index.html` in a browser. With no plugin attached it runs a demo brew
-and logs the result to the console.
+Open any page under `dist/Magelight/BrewMinigame/views/` in a browser. With no plugin attached each one runs a demo
+(a brew, the batch window or the settings page) and logs the result to the console.
 
 ## Known limits
 - The vanilla craft happens first (ingredients are consumed, the potion is added), then the minigame decides
   whether the potion is removed or swapped for a boosted version.
 - Keyboard and mouse only; no gamepad input yet (mortar grinding needs a mouse).
-- Not compiled yet: see the notes in the chat about the craft listener and `CopyMagicItemData`.
+- Not yet tested in game.
+
+## Licences
+`include/MagelightUI_API.h` is from Magelight UI (MIT, (c) 2026 Severause); its licence text is in `MagelightUI-LICENSE.txt`.
