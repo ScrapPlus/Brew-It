@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stir</title>
+<style>
+  * { box-sizing: border-box; margin: 0; user-select: none; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  html, body { height: 100%; background: transparent; color: #eee; overflow: hidden; }
+  #root { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
+  #root.on { display: flex; }
+  .panelWrap { position: relative; }
+  .panel { width: 640px; padding: 22px 28px 22px; background: rgba(9,9,9,.9); border: 1px solid rgba(255,255,255,.3);
+           border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+  h1 { font-size: 22px; font-weight: 600; text-align: center; color: #efece3; }
+  .sub { text-align: center; font-size: 13px; color: #9a978f; margin: 4px 0 16px; }
+  .stage { display: flex; gap: 26px; align-items: center; justify-content: center; }
+
+  .cauldron { position: relative; width: 150px; height: 150px; border-radius: 50%; background: #2a2622; border: 6px solid #4b443c; overflow: hidden; }
+  .cauldron .liquid { position: absolute; inset: 0; border-radius: 50%; }
+  .spoon { position: absolute; left: 50%; top: 50%; width: 4px; height: 62px; margin-left: -2px; margin-top: -62px; background: #cdb88a;
+           border-radius: 2px; transform-origin: 50% 100%; }
+  .spoon::after { content: ''; position: absolute; top: -8px; left: -6px; width: 16px; height: 16px; border-radius: 50%; background: #cdb88a; }
+
+  .lanes { position: relative; width: 264px; height: 330px; background: #1c1814; border: 1px solid #4b443c; border-radius: 8px; overflow: hidden; }
+  .lane { position: absolute; top: 0; bottom: 0; width: 66px; border-right: 1px solid rgba(255,255,255,.06); }
+  .lane.flash { background: rgba(224,69,43,.22); }
+  .hitline { position: absolute; left: 0; right: 0; height: 2px; background: rgba(230,199,122,.5); }
+  .note { position: absolute; width: 50px; height: 34px; margin-left: 8px; margin-top: -17px; border-radius: 8px; display: flex;
+          align-items: center; justify-content: center; font-size: 20px; font-weight: 700; color: #111; }
+  .rec { position: absolute; bottom: 8px; width: 50px; height: 40px; margin-left: 8px; border-radius: 8px; border: 2px solid #6b5d44;
+         display: flex; align-items: center; justify-content: center; font-size: 20px; color: #efece3; cursor: pointer; background: #221d17; }
+  .rec.down { background: #5a3a1a; }
+  #judge { position: absolute; left: 0; right: 0; top: 8px; text-align: center; font-size: 18px; font-weight: 600; opacity: 0; transition: opacity .35s; }
+  #judge.on { opacity: 1; transition: none; }
+
+  .info { width: 150px; }
+  .label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8f8c84; margin-bottom: 4px; }
+  .bar { height: 10px; border-radius: 5px; background: #2b2722; overflow: hidden; margin-bottom: 14px; }
+  .bar > i { display: block; height: 100%; width: 0; }
+  #qFill { background: #6be58a; }
+  #spillFill { background: #e0452b; }
+  #combo { font-size: 20px; font-weight: 600; color: #efece3; margin-bottom: 12px; }
+  #tierPreview { font-size: 20px; font-weight: 600; color: #efece3; min-height: 26px; }
+  .hint { margin-top: 14px; text-align: center; font-size: 13px; color: #9a978f; }
+  #overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
+             background: rgba(10,8,6,.84); border-radius: 12px; text-align: center; padding: 0 16px; }
+  #overlay.on { display: flex; }
+  #overlayMain { font-size: 54px; font-weight: 700; color: #efece3; }
+  #overlaySub { font-size: 16px; color: #bdb9ae; margin-top: 8px; }
+
+  /* ---- Skyrim-style menu theme: cold greys, thin white lines, square corners, spaced capitals ---- */
+  * { font-family: 'Futura Std', 'Futura', 'Century Gothic', 'Segoe UI', 'Trebuchet MS', sans-serif; }
+  #root { background: radial-gradient(ellipse at center, rgba(0,0,0,.42) 0%, rgba(0,0,0,.86) 100%); }
+  .panel { border-radius: 0; background: rgba(9,9,9,.9); border: 1px solid rgba(255,255,255,.3);
+           box-shadow: inset 0 0 0 4px rgba(9,9,9,.9), inset 0 0 0 5px rgba(255,255,255,.12), 0 0 60px rgba(0,0,0,.8); }
+  h1 { position: relative; padding-bottom: 16px; margin-bottom: 4px; font-size: 19px; font-weight: 300; letter-spacing: .26em;
+       text-transform: uppercase; color: #efece3; }
+  h1::after { content: ''; position: absolute; left: 10%; right: 10%; bottom: 3px; height: 1px;
+              background: linear-gradient(90deg, transparent, rgba(255,255,255,.65) 18%, rgba(255,255,255,.65) 82%, transparent); }
+  h1::before { content: ''; position: absolute; left: 50%; bottom: 0; width: 6px; height: 6px; margin-left: -4px; transform: rotate(45deg);
+               background: #0b0b0b; border: 1px solid rgba(255,255,255,.75); z-index: 1; }
+  .sub { color: #9a978f; letter-spacing: .05em; }
+  .sub b { color: #efece3; font-weight: 600; }
+  .label, .lb { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: #8f8c84; }
+  .bar { height: 7px; border-radius: 0; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.38); }
+  .bar > i { border-radius: 0; }
+  #timeFill { background: linear-gradient(#ebe8de, #a9a69b); }
+  #scoreFill, #qFill, #groundFill { background: linear-gradient(#a8d56c, #6c9c38); }
+  #boilFill, #spillFill, #crackFill { background: linear-gradient(#d65a4e, #9a2a22); }
+  #techFill { background: linear-gradient(#72a8ec, #3a6cb8); }
+  #heatFill { background: linear-gradient(#f4a64e, #d4602a); }
+  #tierPreview, #combo, #left { font-weight: 300; letter-spacing: .1em; text-transform: uppercase; color: #efece3; }
+  .hint { color: #9a978f; letter-spacing: .06em; }
+  #overlay { background: rgba(0,0,0,.88); border-radius: 0; }
+  #overlayMain { font-size: 44px; font-weight: 300; letter-spacing: .22em; text-transform: uppercase; }
+  #overlaySub { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: #bdb9ae; }
+  .keys { display: flex; justify-content: center; gap: 26px; margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.14);
+          font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: #9a978f; }
+  .keys .k { display: inline-block; min-width: 18px; padding: 1px 6px; margin-right: 6px; border: 1px solid rgba(255,255,255,.55);
+             color: #efece3; text-align: center; }
+  .lanes { border-radius: 0; border-color: rgba(255,255,255,.3); background: #131313; }
+  .note { border-radius: 3px; }
+  .rec { border-radius: 3px; border-color: rgba(255,255,255,.45); color: #efece3; background: #1b1b1b; }
+  .rec.down { background: #3a3a3a; }
+  .hitline { background: rgba(255,255,255,.45); }
+  .cauldron { background: #232323; border-color: #5a5a58; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="panelWrap">
+    <div class="panel">
+      <h1 id="title">Stirring</h1>
+      <div class="sub">Press the arrow that reaches the line: <b>Arrow keys</b> or <b>WASD</b>, or click the buttons.</div>
+      <div class="stage">
+        <div class="cauldron" id="cauldron"><div class="liquid" id="liquid"></div><div class="spoon" id="spoon"></div></div>
+        <div class="lanes" id="lanes"><div id="judge"></div></div>
+        <div class="info">
+          <div class="label">Time left</div><div class="bar"><i id="timeFill" style="background:#d9d5c8"></i></div>
+          <div class="label">Quality</div><div class="bar"><i id="qFill"></i></div>
+          <div class="label">Spill risk</div><div class="bar"><i id="spillFill"></i></div>
+          <div class="label">Combo</div><div id="combo">0</div>
+          <div class="label">Current result</div><div id="tierPreview">-</div>
+        </div>
+      </div>
+      <div class="hint" id="hint"></div>
+      <div class="keys"><span><span class="k">&#8592;</span><span class="k">&#8595;</span><span class="k">&#8593;</span><span class="k">&#8594;</span>Stir</span><span><span class="k">WASD</span>Stir</span></div>
+    </div>
+    <div id="overlay"><div id="overlayMain"></div><div id="overlaySub"></div></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const DEFAULTS = {
+    potionName: 'Potion', bpm: 106, density: 0.59, travel: 1.5, duration: 16,
+    perfectMs: 70, goodMs: 196, strayPenalty: 0.35, missLimit: 18,
+    tiers: [
+      { name: 'Failed', minScore: 0, multiplier: 0 }, { name: 'Success', minScore: 0.35, multiplier: 1.0 },
+      { name: 'Great', minScore: 0.55, multiplier: 1.25 }, { name: 'Excellent', minScore: 0.75, multiplier: 1.5 },
+      { name: 'Perfect', minScore: 0.9, multiplier: 1.75 }
+    ]
+  };
+  const COUNTDOWN = 0  /* no countdown: the brew starts immediately */, LANES_H = 330, HIT_Y = 330 - 28 - 20;
+  // stirring goes clockwise: up, right, down, left. Screen columns are left, down, up, right.
+  const DIRS = [
+    { glyph: '\u2191', col: 2, color: '#7fd1ff', keys: ['ArrowUp', 'KeyW'] },
+    { glyph: '\u2192', col: 3, color: '#ffd37f', keys: ['ArrowRight', 'KeyD'] },
+    { glyph: '\u2193', col: 1, color: '#9bff9b', keys: ['ArrowDown', 'KeyS'] },
+    { glyph: '\u2190', col: 0, color: '#ff9bd6', keys: ['ArrowLeft', 'KeyA'] }
+  ];
+
+  let cfg, phase = 'idle', raf = 0, last = 0;
+  let t, notes, points, strays, misses, combo, judged, spoonAngle, spoonKick, bestScore;
+  const laneEls = [], recEls = [];
+
+  function tierFor(score) {
+    let best = cfg.tiers[0];
+    for (const tier of cfg.tiers) if (score >= tier.minScore) best = tier;
+    return best;
+  }
+
+  function buildLanes() {
+    const lanes = $('lanes');
+    lanes.querySelectorAll('.lane, .rec, .hitline, .note').forEach((e) => e.remove());
+    const hit = document.createElement('div');
+    hit.className = 'hitline'; hit.style.top = HIT_Y + 'px';
+    lanes.appendChild(hit);
+    DIRS.forEach((d, i) => {
+      const lane = document.createElement('div');
+      lane.className = 'lane'; lane.style.left = (d.col * 66) + 'px';
+      lanes.appendChild(lane); laneEls[i] = lane;
+      const rec = document.createElement('div');
+      rec.className = 'rec'; rec.textContent = d.glyph; rec.style.left = (d.col * 66) + 'px'; rec.style.bottom = '8px';
+      rec.style.top = (HIT_Y - 20) + 'px'; rec.style.bottom = 'auto';
+      rec.addEventListener('mousedown', (e) => { e.preventDefault(); press(i); });
+      lanes.appendChild(rec); recEls[i] = rec;
+    });
+  }
+
+  function makeChart() {
+    const out = [];
+    const slot = 60 / cfg.bpm / 2;               // one eighth note
+    let time = cfg.travel + 0.6, prev = Math.floor(Math.random() * 4);
+    while (time <= cfg.duration + cfg.travel) {
+      if (Math.random() < cfg.density) {
+        const r = Math.random();
+        const dir = r < 0.55 ? (prev + 1) % 4 : r < 0.65 ? prev : Math.floor(Math.random() * 4);
+        out.push({ t: time, dir, state: 'wait', el: null });
+        prev = dir;
+      }
+      time += slot;
+    }
+    return out;
+  }
+
+  function currentScore() {
+    return notes.length ? Math.max(0, (points - cfg.strayPenalty * strays) / notes.length) : 0;
+  }
+
+  function popup(text, color) {
+    const j = $('judge');
+    j.textContent = text; j.style.color = color;
+    j.classList.add('on');
+    clearTimeout(popup.id);
+    popup.id = setTimeout(() => j.classList.remove('on'), 120);
+  }
+
+  function spill() {
+    combo = 0;
+    if (cfg.missLimit > 0 && misses + strays >= cfg.missLimit) finish(true);
+  }
+
+  function press(lane) {
+    if (phase !== 'play') return;
+    recEls[lane].classList.add('down');
+    setTimeout(() => recEls[lane].classList.remove('down'), 90);
+    const p = t - COUNTDOWN;
+    let best = null, bestDiff = Infinity;
+    for (const n of notes) {
+      if (n.state !== 'wait' || n.dir !== lane) continue;
+      const diff = Math.abs(n.t - p);
+      if (diff <= cfg.goodMs / 1000 && diff < bestDiff) { best = n; bestDiff = diff; }
+    }
+    if (best) {
+      const perfect = bestDiff <= cfg.perfectMs / 1000;
+      best.state = 'hit'; best.el.remove();
+      points += perfect ? 1 : 0.5;
+      combo++; spoonKick += 220;
+      popup(perfect ? 'Perfect!' : 'Good', perfect ? '#6be58a' : '#efece3');
+    } else {
+      strays++;
+      laneEls[lane].classList.add('flash');
+      setTimeout(() => laneEls[lane].classList.remove('flash'), 140);
+      popup('Splash!', '#e0654b');
+      spill();
+    }
+  }
+
+  function step(ts) {
+    if (phase === 'done' || phase === 'idle') return;
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts; t += dt;
+    const p = t - COUNTDOWN;
+
+    if (phase === 'countdown') {
+      const n = Math.ceil(COUNTDOWN - t);
+      $('overlayMain').textContent = n > 0 ? n : 'Stir!';
+      if (t >= COUNTDOWN) { phase = 'play'; $('overlay').classList.remove('on'); }
+    } else if (phase === 'play') {
+      for (const n of notes) {
+        if (n.state !== 'wait') continue;
+        const until = n.t - p;
+        if (!n.el && until <= cfg.travel) {
+          const el = document.createElement('div');
+          const d = DIRS[n.dir];
+          el.className = 'note'; el.textContent = d.glyph; el.style.background = d.color; el.style.left = (d.col * 66) + 'px';
+          $('lanes').appendChild(el); n.el = el;
+        }
+        if (n.el) n.el.style.top = (HIT_Y * (1 - until / cfg.travel)) + 'px';
+        if (-until > cfg.goodMs / 1000) {            // sailed past the line
+          n.state = 'miss'; n.el.remove(); misses++;
+          popup('Missed', '#e0654b');
+          spill();
+          if (phase !== 'play') return;
+        }
+      }
+      if (p > cfg.duration + cfg.travel + 0.5) return finish(false);
+    }
+
+    // spoon keeps stirring; every hit gives it a kick
+    spoonKick *= Math.pow(0.02, dt);
+    spoonAngle += (70 + spoonKick) * dt;
+    $('spoon').style.transform = `rotate(${spoonAngle}deg)`;
+    const beat = ((Math.max(0, p) * cfg.bpm) / 60) % 1;
+    $('cauldron').style.boxShadow = `0 0 ${18 * (1 - beat)}px rgba(230,199,122,${0.55 * (1 - beat)})`;
+
+    render();
+    raf = requestAnimationFrame(step);
+  }
+
+  function render() {
+    const score = currentScore();
+    const done = notes.filter((n) => n.state !== 'wait').length;
+    $('qFill').style.width = Math.min(100, score * 100) + '%';
+    $('timeFill').style.width = Math.max(0, 100 - (Math.max(0, t - COUNTDOWN) / (cfg.duration + cfg.travel)) * 100) + '%';
+    $('spillFill').style.width = (cfg.missLimit > 0 ? Math.min(100, ((misses + strays) / cfg.missLimit) * 100) : 0) + '%';
+    $('combo').textContent = combo;
+    const tier = tierFor(score);
+    $('tierPreview').textContent = done > 2 && tier.multiplier > 0 ? tier.name : '-';
+    const hue = 205 - score * 120;
+    $('liquid').style.background = `hsl(${hue}, 60%, ${28 + score * 10}%)`;
+  }
+
+  function finish(spilled) {
+    phase = 'done';
+    notes.forEach((n) => n.el && n.el.remove());
+    const score = spilled ? 0 : Math.min(1, currentScore());
+    const tier = tierFor(score);
+    const ok = !spilled && tier.multiplier > 0;
+    render();
+    $('overlayMain').textContent = spilled ? 'Spilled!' : (ok ? tier.name + '!' : 'Failed');
+    $('overlayMain').style.color = ok ? '#efece3' : '#e0654b';
+    $('overlaySub').textContent = spilled
+      ? `Too many missteps  -  the ${cfg.potionName} was ruined`
+      : ok ? `${Math.round(score * 100)}% quality  -  potency x${tier.multiplier.toFixed(2)}`
+           : `${Math.round(score * 100)}% quality  -  the ${cfg.potionName} was ruined`;
+    $('overlay').classList.add('on');
+    setTimeout(() => {
+      $('root').classList.remove('on');
+      phase = 'idle';
+      if (typeof window.brewFinished === 'function') window.brewFinished(JSON.stringify({ score, spilled: !!spilled }));
+    }, 1900);
+  }
+
+  // Called from the SKSE plugin with Invoke("startBrew({...})")
+  window.startBrew = (params) => {
+    const p = typeof params === 'string' ? JSON.parse(params) : params;
+    cfg = Object.assign({}, DEFAULTS, p || {});
+    cfg.tiers = (cfg.tiers && cfg.tiers.length ? cfg.tiers : DEFAULTS.tiers).slice().sort((a, b) => a.minScore - b.minScore);
+    buildLanes();
+    notes = makeChart();
+    t = 0; points = 0; strays = 0; misses = 0; combo = 0; spoonAngle = 0; spoonKick = 0;
+    $('title').textContent = 'Stirring ' + cfg.potionName;
+    $('hint').textContent = cfg.missLimit > 0
+      ? `Hit the beat. ${cfg.missLimit} misses or stray presses spill the brew.`
+      : 'Hit the beat. Stray presses cost you quality.';
+    $('overlayMain').style.color = '#efece3';
+    $('overlaySub').textContent = '';
+    $('overlay').classList.remove('on');
+    $('root').classList.add('on');
+    phase = 'countdown';
+    grabKeyboard();
+    cancelAnimationFrame(raf);
+    last = performance.now();
+    raf = requestAnimationFrame(step);
+  };
+
+  // Prisma UI's embedded browser does not always fill in KeyboardEvent.code, so identify keys by code, key or keyCode.
+  const KEYCODE_IDS = { 32: 'Space', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 65: 'KeyA', 68: 'KeyD', 83: 'KeyS', 87: 'KeyW' };
+  const KEY_IDS = { ' ': 'Space', 'Spacebar': 'Space', 'Left': 'ArrowLeft', 'Up': 'ArrowUp', 'Right': 'ArrowRight', 'Down': 'ArrowDown' };
+  const keyIds = (e) => {
+    const ids = [];
+    if (e.code) ids.push(e.code);
+    if (e.key) ids.push(KEY_IDS[e.key] || (e.key.length === 1 ? 'Key' + e.key.toUpperCase() : e.key));
+    const kc = KEYCODE_IDS[e.keyCode || e.which];
+    if (kc) ids.push(kc);
+    return ids;
+  };
+  // make sure the page itself has keyboard focus (a mouse click is not needed)
+  const grabKeyboard = () => { try { window.focus(); document.body.tabIndex = -1; document.body.focus(); } catch (err) { /* ignore */ } };
+  const onKey = (e) => {
+    if (e.__seen) return;  // the same event reaches both the window and the document listener
+    e.__seen = true;
+    if (e.repeat) return;
+    const ids = keyIds(e);
+    const lane = DIRS.findIndex((d) => d.keys.some((k) => ids.includes(k)));
+    if (lane >= 0) { e.preventDefault(); press(lane); }
+  };
+  window.addEventListener('keydown', onKey, true);
+  document.addEventListener('keydown', onKey, true);
+
+  // Browser preview: outside Skyrim there is no brewFinished listener, so run a demo brew.
+  window.addEventListener('load', () => setTimeout(() => {
+    if (typeof window.brewFinished !== 'function') {
+      window.brewFinished = (d) => console.log('brewFinished', d);
+      window.startBrew({ potionName: 'Potion of Healing' });
+    }
+  }, 800));
+})();
+</script>
+</body>
+</html>

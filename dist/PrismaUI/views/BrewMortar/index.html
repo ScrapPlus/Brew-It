@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grind</title>
+<style>
+  * { box-sizing: border-box; margin: 0; user-select: none; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  html, body { height: 100%; background: transparent; color: #eee; overflow: hidden; }
+  #root { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
+  #root.on { display: flex; }
+  .panelWrap { position: relative; }
+  .panel { width: 700px; padding: 22px 28px 22px; background: rgba(9,9,9,.9); border: 1px solid rgba(255,255,255,.3);
+           border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+  h1 { font-size: 22px; font-weight: 600; text-align: center; color: #efece3; }
+  .sub { text-align: center; font-size: 13px; color: #9a978f; margin: 4px 0 16px; }
+  .stage { display: flex; gap: 28px; align-items: center; justify-content: center; }
+  canvas { width: 440px; height: 440px; border-radius: 50%; cursor: none; display: block; }
+  .info { width: 170px; }
+  .label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8f8c84; margin-bottom: 4px; }
+  .bar { height: 10px; border-radius: 5px; background: #2b2722; overflow: hidden; margin-bottom: 16px; }
+  .bar > i { display: block; height: 100%; width: 0; }
+  #timeFill { background: #d9d5c8; }
+  #groundFill { background: #6be58a; }
+  #techFill { background: #7fd1ff; }
+  .row.off { display: none; }
+  #ingList { margin-bottom: 14px; }
+  .ing { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #d8d5cc; margin-bottom: 4px; line-height: 1.2; }
+  .ing .sw { flex: 0 0 26px; width: 26px; height: 26px; }
+  #crackFill { background: #e0452b; }
+  #heatFill { background: #e08a3a; }
+  #warn { height: 16px; margin: -8px 0 10px; font-size: 12px; color: #ff8a70; }
+  canvas.shake { transform: translateX(4px); }
+  #left { font-size: 20px; font-weight: 600; color: #efece3; margin-bottom: 14px; }
+  #tierPreview { font-size: 20px; font-weight: 600; color: #efece3; min-height: 26px; }
+  .hint { margin-top: 12px; text-align: center; font-size: 13px; color: #9a978f; }
+  #overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
+             background: rgba(10,8,6,.84); border-radius: 12px; text-align: center; padding: 0 16px; }
+  #overlay.on { display: flex; }
+  #overlayMain { font-size: 54px; font-weight: 700; color: #efece3; }
+  #overlaySub { font-size: 16px; color: #bdb9ae; margin-top: 8px; }
+
+  /* ---- Skyrim-style menu theme: cold greys, thin white lines, square corners, spaced capitals ---- */
+  * { font-family: 'Futura Std', 'Futura', 'Century Gothic', 'Segoe UI', 'Trebuchet MS', sans-serif; }
+  #root { background: radial-gradient(ellipse at center, rgba(0,0,0,.42) 0%, rgba(0,0,0,.86) 100%); }
+  .panel { border-radius: 0; background: rgba(9,9,9,.9); border: 1px solid rgba(255,255,255,.3);
+           box-shadow: inset 0 0 0 4px rgba(9,9,9,.9), inset 0 0 0 5px rgba(255,255,255,.12), 0 0 60px rgba(0,0,0,.8); }
+  h1 { position: relative; padding-bottom: 16px; margin-bottom: 4px; font-size: 19px; font-weight: 300; letter-spacing: .26em;
+       text-transform: uppercase; color: #efece3; }
+  h1::after { content: ''; position: absolute; left: 10%; right: 10%; bottom: 3px; height: 1px;
+              background: linear-gradient(90deg, transparent, rgba(255,255,255,.65) 18%, rgba(255,255,255,.65) 82%, transparent); }
+  h1::before { content: ''; position: absolute; left: 50%; bottom: 0; width: 6px; height: 6px; margin-left: -4px; transform: rotate(45deg);
+               background: #0b0b0b; border: 1px solid rgba(255,255,255,.75); z-index: 1; }
+  .sub { color: #9a978f; letter-spacing: .05em; }
+  .sub b { color: #efece3; font-weight: 600; }
+  .label, .lb { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: #8f8c84; }
+  .bar { height: 7px; border-radius: 0; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.38); }
+  .bar > i { border-radius: 0; }
+  #timeFill { background: linear-gradient(#ebe8de, #a9a69b); }
+  #scoreFill, #qFill, #groundFill { background: linear-gradient(#a8d56c, #6c9c38); }
+  #boilFill, #spillFill, #crackFill { background: linear-gradient(#d65a4e, #9a2a22); }
+  #techFill { background: linear-gradient(#72a8ec, #3a6cb8); }
+  #heatFill { background: linear-gradient(#f4a64e, #d4602a); }
+  #tierPreview, #combo, #left { font-weight: 300; letter-spacing: .1em; text-transform: uppercase; color: #efece3; }
+  .hint { color: #9a978f; letter-spacing: .06em; }
+  #overlay { background: rgba(0,0,0,.88); border-radius: 0; }
+  #overlayMain { font-size: 44px; font-weight: 300; letter-spacing: .22em; text-transform: uppercase; }
+  #overlaySub { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: #bdb9ae; }
+  .keys { display: flex; justify-content: center; gap: 26px; margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.14);
+          font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: #9a978f; }
+  .keys .k { display: inline-block; min-width: 18px; padding: 1px 6px; margin-right: 6px; border: 1px solid rgba(255,255,255,.55);
+             color: #efece3; text-align: center; }
+  #ingList .ing { letter-spacing: .06em; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="panelWrap">
+    <div class="panel">
+      <h1 id="title">Grinding</h1>
+      <div class="sub" id="sub">Move the mouse in circles to grind the lumps. Circling grinds best; straight dragging barely works.</div>
+      <div class="stage">
+        <canvas id="cv" width="440" height="440"></canvas>
+        <div class="info">
+          <div class="label">Time left</div><div class="bar"><i id="timeFill"></i></div>
+          <div class="label">Ground</div><div class="bar"><i id="groundFill"></i></div>
+          <div class="label">Technique</div><div class="bar"><i id="techFill"></i></div>
+          <div class="row" id="rowHeat"><div class="label">Mixture heat</div><div class="bar"><i id="heatFill"></i></div></div>
+          <div class="row" id="rowCrack"><div class="label">Mortar cracks</div><div class="bar"><i id="crackFill"></i></div></div>
+          <div id="warn"></div>
+          <div class="row" id="rowIng"><div class="label">Ingredients</div><div id="ingList"></div></div>
+          <div class="label">Lumps left</div><div id="left">0</div>
+          <div class="label">Current result</div><div id="tierPreview">-</div>
+        </div>
+      </div>
+      <div class="hint" id="hint"></div>
+      <div class="keys"><span><span class="k">Mouse</span>Grind in circles</span><span id="keyPress" style="display:none"><span class="k">LMB</span>Press</span></div>
+    </div>
+    <div id="overlay"><div id="overlayMain"></div><div id="overlaySub"></div></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const DEFAULTS = {
+    potionName: 'Potion', duration: 14, lumps: 12, maxPasses: 4, ingredients: 2,
+    pestleR: 18, passPx: 230, circleBias: 0.9, speedCap: 750,
+    rimHazard: false, rimLimit: 6, rimPenalty: 0.04,
+    pressure: false, pressureMult: 2, heatUp: 0.35, heatDown: 0.25, lockout: 2.5,
+    tiers: [
+      { name: 'Failed', minScore: 0, multiplier: 0 }, { name: 'Success', minScore: 0.35, multiplier: 1.0 },
+      { name: 'Great', minScore: 0.55, multiplier: 1.25 }, { name: 'Excellent', minScore: 0.75, multiplier: 1.5 },
+      { name: 'Perfect', minScore: 0.9, multiplier: 1.75 }
+    ]
+  };
+  const COUNTDOWN = 0  /* no countdown: the brew starts immediately */, W = 440, C = W / 2, BOWL = 202;
+  const COLORS = ['#9bd66b', '#e0a85a', '#c88be0', '#6bc9de'];
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  const powder = document.createElement('canvas');
+  powder.width = W; powder.height = W;
+  const pctx = powder.getContext('2d');
+
+  let cfg, phase = 'idle', raf = 0, last = 0, t = 0;
+  let rimHits = 0, rimCd = 0, rimFlash = 0, mouseDown = false, pressing = false, heat = 0, lockT = 0;
+  let lumps = [], totalHp = 1, pest = { x: 0, y: 0 }, target = { x: 0, y: 0 }, tech = 0, glow = 0, angle = 0;
+
+  function tierFor(score) {
+    let best = cfg.tiers[0];
+    for (const tier of cfg.tiers) if (score >= tier.minScore) best = tier;
+    return best;
+  }
+
+  // ---- ingredient look: every lump is drawn as the ingredient it stands for ----------------------------------------
+  // [name, color, kind] - the kind picks the drawing (see drawIngredient) and how many passes the ingredient needs
+  const INGREDIENTS = [
+    // flowers
+    ['blue mountain flower', '#4f7de0', 'flower'], ['red mountain flower', '#d04a3a', 'flower'],
+    ['purple mountain flower', '#8a58c8', 'flower'], ['yellow mountain flower', '#e8c43c', 'flower'],
+    ['lavender', '#9a78d0', 'flower'], ['nightshade', '#5a2a6a', 'flower'], ['deathbell', '#7a5aa0', 'flower'],
+    ["dragon's tongue", '#e08030', 'flower'], ['gleamblossom', '#f0e0a0', 'flower'], ['poison bloom', '#8a4aa0', 'flower'],
+    ['bittergreen petals', '#8ab060', 'flower'], ['stoneflower petals', '#c0a8d8', 'flower'], ['redwort flower', '#d05a4a', 'flower'],
+    ['gold kanet', '#e8b83c', 'flower'], ['coda flower', '#a070d0', 'flower'], ['bloodchill nightshade', '#8a2a4a', 'flower'],
+    ['tundra cotton', '#f2f2f2', 'cotton'], ['wheat', '#e0c060', 'grain'], ['saltrice', '#d8c888', 'grain'],
+    // mushrooms and fungi
+    ['blisterwort', '#c07a50', 'mushroom'], ['bleeding crown', '#c04a4a', 'mushroom'], ["namira's rot", '#6a7a4a', 'mushroom'],
+    ['fly amanita', '#d04040', 'mushroom'], ['white cap', '#e8e4d8', 'mushroom'], ['imp stool', '#8a6a3a', 'mushroom'],
+    ['scaly pholiota', '#a89060', 'mushroom'], ['mora tapinella', '#8a7a5a', 'mushroom'], ['glowing mushroom', '#6ae0c8', 'mushroom'],
+    ['luminous russula', '#9ad8f0', 'mushroom'], ['hydnum azure giant spore', '#5a8ad8', 'mushroom'],
+    ['steel-blue entoloma', '#6a8ab8', 'mushroom'], ['blister pod cap', '#c88a5a', 'mushroom'], ['wisp stalk caps', '#d8e8f0', 'mushroom'],
+    ["worm's head cap", '#a08a6a', 'mushroom'], ['fungus stalk', '#b8a888', 'mushroom'],
+    ['swamp fungal pod', '#7aa060', 'pod'], ['ashen grass pod', '#a09070', 'pod'], ['grass pod', '#8ab060', 'pod'], ['wild grass pod', '#9ab868', 'pod'],
+    // moss, tendrils, fibres
+    ['emperor parasol moss', '#78b060', 'cluster'], ['hanging moss', '#7a9a5a', 'cluster'], ['giant lichen', '#9ab898', 'cluster'],
+    ['creep cluster', '#a07a3a', 'cluster'], ['ash creep cluster', '#8a7a6a', 'cluster'], ['scathecraw', '#8a8aa0', 'cluster'],
+    ['bloodgrass', '#b0403a', 'cluster'], ['hypha facia', '#a0a8b8', 'cluster'], ['wisp wrappings', '#d8e8f0', 'cluster'],
+    ['kresh fiber', '#c0b890', 'cluster'], ['daedra silk', '#7a4a8a', 'cluster'],
+    // leaves
+    ['elves ear', '#8ac060', 'leaf'], ['aloe vera leaves', '#7ab870', 'leaf'], ['hackle-lo leaf', '#6a9a50', 'leaf'],
+    ['marshmerrow', '#7aa860', 'leaf'], ['frost mirriam', '#bfe4ee', 'leaf'], ['harrada', '#5a8a4a', 'leaf'],
+    ['roobrush', '#7a9a60', 'leaf'], ["bungler's bane", '#6a8a50', 'leaf'], ['screaming maw', '#c06a4a', 'leaf'], ['thorn hook', '#8a9a5a', 'leaf'],
+    ['nirnroot', '#6af0c8', 'nirn'], ['crimson nirnroot', '#f06a7a', 'nirn'],
+    // roots, wood, bulbs
+    ['canis root', '#b89a6a', 'root'], ['taproot', '#6a8a3a', 'root'], ['trama root', '#4a6a8a', 'root'],
+    ['jarrin root', '#8a6a4a', 'root'], ['corkbulb root', '#c8a878', 'root'],
+    ['thistle branch', '#8a6ab0', 'branch'], ['spiddal stick', '#8a6a4a', 'branch'], ['burnt spriggan wood', '#4a3a2a', 'branch'],
+    ['gnarl bark', '#6a5a3a', 'branch'], ['garlic', '#ece4d4', 'bulb'],
+    // berries and fruit
+    ['juniper berries', '#4a5ea8', 'berry'], ['snowberries', '#f0f0f8', 'berry'], ['jazbay grapes', '#6a2a7a', 'berry'],
+    ['salmon roe', '#e8803a', 'berry'], ['comberry', '#c04a5a', 'berry'], ['chokeberry', '#4a2a5a', 'berry'],
+    ['ironwood fruit', '#a05a3a', 'fruit'], ['alocasia fruit', '#e0603a', 'fruit'], ['ambrosia', '#e8c868', 'fruit'],
+    // feathers, wings, bugs
+    ['hagraven feathers', '#4a4a5a', 'feather'], ['hawk feathers', '#8a6a4a', 'feather'], ['felsaad tern feathers', '#d06a4a', 'feather'],
+    ['luna moth wing', '#8ad898', 'wing'], ['monarch butterfly wing', '#e88030', 'wing'], ['butterfly wing', '#e8a050', 'wing'],
+    ['blue butterfly wing', '#4a90e0', 'wing'], ['green butterfly wing', '#6ac870', 'wing'], ['purple butterfly wing', '#a06ad0', 'wing'],
+    ['ancestor moth wing', '#d8c8a0', 'wing'], ['orange dartwing', '#e8903a', 'wing'], ['blue dartwing', '#4a90e0', 'wing'],
+    ['torchbug thorax', '#e8c060', 'bug'], ['bliss bug thorax', '#c8d868', 'bug'], ['bee', '#e0b030', 'bug'], ['angler larvae', '#c8b898', 'bug'],
+    // eyes and hearts
+    ['eye of sabre cat', '#d0c040', 'eye'], ["watcher's eye", '#8ac0a0', 'eye'], ["blind watcher's eye", '#a8b8c8', 'eye'],
+    ['human heart', '#a02a2a', 'heart'], ['daedra heart', '#d03030', 'heart'], ['briar heart', '#6a8a3a', 'heart'],
+    ['corrupted human heart', '#5a2a4a', 'heart'], ['heart of order', '#c8a840', 'heart'],
+    // claws, teeth, horn
+    ['ice wraith teeth', '#c0e8f4', 'claw'], ['bear claws', '#8a7050', 'claw'], ['sabre cat tooth', '#e8e0c0', 'claw'],
+    ['hagraven claw', '#6a5a3a', 'claw'], ["hawk's beak", '#d8b050', 'claw'], ["ogre's teeth", '#d8d0a8', 'claw'],
+    ['daedroth teeth', '#a0a870', 'claw'], ['boar tusk', '#e8e0c8', 'claw'], ['minotaur horn', '#8a7a5a', 'claw'],
+    ['large antlers', '#b89a70', 'claw'], ['small antlers', '#c0a478', 'claw'], ['chaurus hunter antennae', '#7a8a6a', 'claw'],
+    // flesh and hides
+    ['troll fat', '#d8d8a0', 'flesh'], ['human flesh', '#cf7a70', 'meat'], ['mort flesh', '#8a8a6a', 'meat'],
+    ['falmer ear', '#b09a8a', 'flesh'], ["giant's toe", '#c9a98e', 'toe'], ['skeever tail', '#8a7a6a', 'flesh'],
+    ['charred skeever hide', '#4a3a2a', 'flesh'], ['kagouti hide', '#8a6a4a', 'flesh'], ['hunger tongue', '#c05a6a', 'flesh'],
+    // fish and jellies
+    ['silverside perch', '#b0c0d0', 'fish'], ['river betty', '#7a9870', 'fish'], ['histcarp', '#8ab090', 'fish'],
+    ['cyrodilic spadetail', '#b0a070', 'fish'], ['abecean longfin', '#8aa8c8', 'fish'], ['pearlfish', '#e0d8e8', 'fish'],
+    ['netch jelly', '#7ac8d0', 'jelly'], ['ash hopper jelly', '#c0a0d0', 'jelly'], ['scrib jelly', '#c8d080', 'jelly'],
+    ['red kelp gas bladder', '#c05a4a', 'jelly'], ['dreugh wax', '#d8c898', 'jelly'],
+    // eggs, pearls, comb
+    ['chaurus eggs', '#7ab0a0', 'egg'], ["hawk's egg", '#e8e8d8', 'egg'], ["chicken's egg", '#e8dcc0', 'egg'],
+    ['rock warbler egg', '#d8c8a8', 'egg'], ['spider egg', '#d0b8e0', 'egg'], ['pine thrush egg', '#9ac8d8', 'egg'],
+    ['slaughterfish egg', '#e0a050', 'egg'], ['small pearl', '#f0f0f0', 'pearl'], ['pearl', '#f4f0f0', 'pearl'],
+    ['honeycomb', '#e0b030', 'honeycomb'], ['beehive husk', '#c8a850', 'honeycomb'],
+    // salts, dusts, shells
+    ['frost salts', '#9fd8f0', 'salt'], ['fire salts', '#ee5a2a', 'salt'], ['void salts', '#6a3aa0', 'salt'],
+    ['salt pile', '#e8e8e8', 'salt'], ["farengar's frost salt", '#a8dcf0', 'salt'], ['fine-cut void salts', '#7a4ab0', 'salt'],
+    ['moon sugar', '#d8e8f0', 'dust'], ['powdered mammoth tusk', '#e8e0c8', 'dust'], ['bone meal', '#e8e0c8', 'dust'],
+    ['vampire dust', '#9a8aa0', 'dust'], ['glow dust', '#6aa8f8', 'dust'], ["berit's ashes", '#8a8a8a', 'dust'],
+    ['mudcrab chitin', '#9a6a3a', 'shell'], ['nordic barnacle', '#9a8a6a', 'shell'], ['slaughterfish scales', '#7a98b0', 'shell'],
+    ['rot scale', '#8a9a6a', 'shell'], ['scalon fin', '#6a9ac0', 'shell'], ['juvenile mudcrab', '#c0784a', 'shell'],
+    // oils, saps and essences
+    ['dwarven oil', '#c0a050', 'vial'], ['spriggan sap', '#7ac060', 'vial'], ['ectoplasm', '#9ae8f0', 'vial'],
+    ['imp gall', '#8aa04a', 'vial'], ['daedra venin', '#a03a8a', 'vial'], ['void essence', '#5a3a8a', 'vial'],
+    ['elytra ichor', '#d0a040', 'vial'], ['withering moon', '#a8b8e8', 'vial'], ['congealed putrescence', '#6a7a3a', 'vial'],
+    ['sload soap', '#a8b890', 'vial']
+  ];
+  const INGR_MAP = new Map(INGREDIENTS.map(([n, c, k]) => [n, { color: c, kind: k }]));
+  // ---- hand-drawn icons: one drawing per ingredient (unit coordinates, -1..1, scaled by the lump radius) ---------------
+  // op: ['p', path, fill] filled+outlined, ['f', path, fill] fill only, ['s', path, color, width] stroke,
+  //     ['e', x, y, rx, ry, rot, fill] ellipse, ['E', ...] ellipse without outline, ['c', x, y, rad, fill], ['C', ...] without outline
+  // colors: 'm' = the ingredient colour, 'D' darker, 'd' slightly darker, 'L' lighter, 'l' slightly lighter, 'W' white, or any css colour
+  const shade = (hex, f) => {
+    const n = parseInt(hex.slice(1), 16), ch = [n >> 16 & 255, n >> 8 & 255, n & 255];
+    return '#' + ch.map((v) => Math.round(f < 1 ? v * f : v + (255 - v) * (f - 1)).toString(16).padStart(2, '0')).join('');
+  };
+  const tone = (t, m) => (t === 'm' ? m : t === 'W' ? '#f6f4ee' : t === 'D' ? shade(m, 0.6) : t === 'd' ? shade(m, 0.8) : t === 'L' ? shade(m, 1.55) : t === 'l' ? shade(m, 1.25) : t);
+  function trace(c, r, d) {
+    const t = d.match(/[MLQCZ]|-?\d*\.?\d+/g);
+    let i = 0;
+    c.beginPath();
+    while (i < t.length) {
+      const k = t[i++], v = (n) => +t[i + n] * r;
+      if (k === 'M') { c.moveTo(v(0), v(1)); i += 2; }
+      else if (k === 'L') { c.lineTo(v(0), v(1)); i += 2; }
+      else if (k === 'Q') { c.quadraticCurveTo(v(0), v(1), v(2), v(3)); i += 4; }
+      else if (k === 'C') { c.bezierCurveTo(v(0), v(1), v(2), v(3), v(4), v(5)); i += 6; }
+      else if (k === 'Z') c.closePath();
+    }
+  }
+  function runIcon(c, r, m, ops) {
+    for (const o of ops) {
+      const k = o[0];
+      if (k === 'p' || k === 'f') { trace(c, r, o[1]); c.fillStyle = tone(o[2], m); c.fill(); if (k === 'p') c.stroke(); }
+      else if (k === 's') { trace(c, r, o[1]); c.save(); c.strokeStyle = tone(o[2], m); c.lineWidth = o[3]; c.lineCap = 'round'; c.stroke(); c.restore(); }
+      else if (k === 'e' || k === 'E') { c.beginPath(); c.ellipse(o[1] * r, o[2] * r, o[3] * r, o[4] * r, o[5], 0, 6.283); c.fillStyle = tone(o[6], m); c.fill(); if (k === 'e') c.stroke(); }
+      else if (k === 'c' || k === 'C') { c.beginPath(); c.arc(o[1] * r, o[2] * r, o[3] * r, 0, 6.283); c.fillStyle = tone(o[4], m); c.fill(); if (k === 'c') c.stroke(); }
+    }
+  }
+  const GR = '#5f8a3e', SH = 6.283;
+  const S = (p, c = GR, w = 3) => ['s', p, c, w];
+  const pet = (n, d, rx, ry, f, off = 0) => Array.from({ length: n }, (_, i) => { const a = off + i / n * SH; return ['e', Math.sin(a) * d, -Math.cos(a) * d, rx, ry, a, f]; });
+  const dots = (pts, rad, f, k = 'c') => pts.map(([x, y]) => [k, x, y, rad, f]);
+  const ray = (n, r0, r1, c, w = 2, off = 0, cx = 0, cy = 0) => Array.from({ length: n }, (_, i) => {
+    const a = off + i / n * SH, p = (v) => v.toFixed(2);
+    return ['s', `M${p(cx + Math.sin(a) * r0)} ${p(cy - Math.cos(a) * r0)} L${p(cx + Math.sin(a) * r1)} ${p(cy - Math.cos(a) * r1)}`, c, w];
+  });
+  const stalk = (w, top, bot, f = '#e6dcc4') => ['p', `M${-w} ${top} L${-w * 0.8} ${bot} L${w * 0.8} ${bot} L${w} ${top} Z`, f];
+  const bottle = (liquid = 'm', cork = '#8a6a3a') => [
+    ['p', 'M-.22 -.85 L.22 -.85 L.22 -.45 Q.75 -.05 .68 .6 Q.6 1 0 1 Q-.6 1 -.68 .6 Q-.75 -.05 -.22 -.45 Z', 'rgba(205,225,235,.5)'],
+    ['f', 'M-.64 .1 Q-.7 .95 0 .95 Q.7 .95 .64 .1 Q0 .3 -.64 .1 Z', liquid],
+    ['p', 'M-.2 -1 L.2 -1 L.19 -.82 L-.19 -.82 Z', cork]];
+  const wing = (path, f, extra = []) => [['p', path, f], ...extra];
+
+  const ICONS = {
+    // ---- flowers ----
+    'blue mountain flower': [S('M0 1 Q.25 .5 0 .1'), S('M.1 .7 Q.5 .55 .6 .25', GR, 2), ...pet(5, .5, .34, .44, 'm'), ['c', 0, 0, .2, '#f4eaa8']],
+    'red mountain flower': [S('M0 1 Q-.2 .5 0 0'), ...pet(6, .56, .2, .55, 'm'), ['c', 0, 0, .2, '#6a1a14'], ...dots([[0, -.1], [.1, .08], [-.1, .08]], .05, '#f0c040', 'C')],
+    'purple mountain flower': [S('M0 1 L0 -.2'), ...[[-.4, -.45], [.3, -.7], [.55, -.15], [-.05, -.12], [-.5, .12]].flatMap(([x, y]) => [['c', x, y, .3, 'm'], ['C', x, y, .1, 'L']])],
+    'yellow mountain flower': [...pet(11, .62, .14, .4, 'm'), ['c', 0, 0, .3, '#6a4a1c'], ['C', 0, 0, .14, '#2e2008']],
+    'lavender': [S('M0 1 L0 -.8', GR, 2.5), ...[-.6, -.35, -.1, .15].flatMap((y) => [['e', -.2, y, .15, .1, -.5, 'm'], ['e', .2, y, .15, .1, .5, 'm']]), ['e', 0, -.9, .1, .17, 0, 'm']],
+    'nightshade': [['e', -.5, .55, .4, .18, -.5, '#4a7a3a'], ['e', .5, .55, .4, .18, .5, '#4a7a3a'], ...pet(5, .42, .15, .5, 'm', .3), ['c', 0, 0, .15, '#f0d040']],
+    'deathbell': [S('M-.6 -.9 Q0 -1.25 .6 -.75', GR, 2.5), ['p', 'M-.55 .45 Q-.6 -.55 0 -.6 Q.6 -.55 .55 .45 L.33 .3 L.17 .55 L0 .3 L-.17 .55 L-.33 .3 Z', 'm'], ['c', 0, .62, .1, 'D'], ['s', 'M-.3 -.35 Q-.35 -.1 -.3 .15', 'L', 2]],
+    "dragon's tongue": [['p', 'M-.2 1 Q-.4 .1 -.15 -.4 Q-.7 -.5 -.85 -.95 Q-.1 -.8 0 -.55 Q.3 -.9 .85 -.85 Q.7 -.4 .2 -.4 Q.4 .1 .2 1 Z', 'm'], ['p', 'M0 -.3 Q-.14 .3 0 .85 Q.14 .3 0 -.3 Z', '#e0503f']],
+    'gleamblossom': [['E', 0, 0, .98, .98, 0, 'rgba(255,245,170,.22)'], ...pet(8, .5, .13, .5, 'm'), ['c', 0, 0, .16, '#fff6c0']],
+    'poison bloom': [...ray(5, .6, 1.02, '#3a6a2a', 4, .63), ...pet(5, .5, .3, .42, 'm'), ['c', 0, 0, .18, '#2a1a3a']],
+    'bittergreen petals': [S('M0 1 L0 .3', GR, 3), ['e', -.45, -.1, .25, .6, -.5, 'm'], ['e', .45, -.1, .25, .6, .5, 'm'], ['e', 0, -.2, .25, .66, 0, 'l']],
+    'stoneflower petals': [...pet(6, .5, .24, .42, 'm'), ['c', 0, 0, .24, '#9a9a9a'], ...dots([[-.08, -.05], [.08, .06], [.05, -.1]], .04, '#555', 'C')],
+    'redwort flower': [S('M0 1 L0 .3', GR, 3), ...ray(14, .4, .88, 'D', 2.5), ['c', 0, 0, .5, 'm'], ['C', -.12, -.12, .12, 'L']],
+    'gold kanet': [S('M0 1 L0 .3', GR, 3), ['p', 'M-.58 -.6 Q-.65 .35 0 .4 Q.65 .35 .58 -.6 L.3 -.3 L0 -.85 L-.3 -.3 Z', 'm'], ['e', -.22, -.05, .07, .22, .2, 'L']],
+    'coda flower': [...pet(7, .5, .22, .38, 'm'), ...pet(7, .22, .13, .2, 'L', .45), ['c', 0, 0, .09, '#f2e08a']],
+    'bloodchill nightshade': [...pet(5, .5, .2, .5, 'm', .3), ['c', 0, 0, .2, '#2a0a14'], ['e', 0, .62, .07, .2, 0, '#8a1a2a']],
+    'tundra cotton': [S('M0 1 L0 .4', '#7a5a3a', 3), ['p', 'M-.35 .35 L0 .95 L.35 .35 Z', '#7a5a3a'], ...dots([[-.4, -.2], [.4, -.2], [0, -.55], [0, .05]], .38, 'm')],
+    'wheat': [S('M0 1 L0 -.8', '#a88a3a', 2.5), ...[-.65, -.35, -.05, .25].flatMap((y) => [['e', -.2, y, .1, .22, -.5, 'm'], ['e', .2, y, .1, .22, .5, 'm']]), ['e', 0, -.85, .09, .2, 0, 'm']],
+    'saltrice': [S('M0 1 Q0 -.5 .7 -.45', '#a8a060', 2.5), ...[[.1, -.62, .4], [.3, -.62, .7], [.5, -.58, 1], [.7, -.45, 1.4], [.66, -.15, 3]].map(([x, y, a]) => ['e', x, y, .08, .17, a, 'm'])],
+    // ---- mushrooms ----
+    'blisterwort': [stalk(.2, -.1, .95), ['p', 'M-.9 -.1 Q-.9 -.9 0 -.9 Q.9 -.9 .9 -.1 Z', 'm'], ...dots([[-.4, -.45], [.1, -.65], [.45, -.35], [0, -.3]], .12, 'L')],
+    'bleeding crown': [stalk(.2, -.1, .95), ['p', 'M-.9 -.1 L-.7 -.75 L-.35 -.4 L0 -.88 L.35 -.4 L.7 -.75 L.9 -.1 Z', 'm'], ['e', -.45, .02, .06, .2, 0, '#a01818'], ['e', .25, 0, .06, .26, 0, '#a01818']],
+    "namira's rot": [['p', 'M-.9 .4 Q-.9 -.6 0 -.6 Q.9 -.6 .9 .4 Z', 'm'], S('M-.6 .3 Q0 -.35 .6 .3', 'D', 2), S('M-.3 .3 Q0 -.1 .3 .3', 'D', 2), ['e', -.35, .62, .07, .16, 0, 'L'], ['e', .4, .6, .06, .13, 0, 'L']],
+    'fly amanita': [stalk(.2, -.1, .95), ['p', 'M-.22 .15 L.22 .15 L.34 .35 L-.34 .35 Z', 'W'], ['p', 'M-.92 -.05 Q-.9 -.95 0 -.95 Q.9 -.95 .92 -.05 Z', 'm'], ...dots([[-.5, -.4], [0, -.7], [.45, -.35], [.1, -.3]], .1, 'W', 'C')],
+    'white cap': [stalk(.1, 0, .95), ['p', 'M-.5 .05 Q-.5 -.55 -.1 -.55 Q.3 -.55 .3 .05 Z', 'm'], ['f', 'M.4 .25 L.6 .25 L.62 .95 L.38 .95 Z', '#e6dcc4'], ['p', 'M.15 .3 Q.15 -.15 .5 -.15 Q.85 -.15 .85 .3 Z', 'm']],
+    'imp stool': [stalk(.12, .2, .95, '#6a4a2a'), ['p', 'M-.9 .1 Q-.5 -.5 0 -.45 Q.5 -.5 .9 .1 Z', 'm'], ['p', 'M-.6 .6 Q-.2 .15 .25 .2 Q.7 .2 .8 .6 Z', 'D']],
+    'scaly pholiota': [stalk(.14, .1, .95), ['p', 'M-.8 .1 Q-.55 -.9 0 -1 Q.55 -.9 .8 .1 Z', 'm'], ...dots([[-.4, -.1], [0, -.15], [.4, -.1], [-.2, -.45], [.22, -.45], [0, -.75]], .1, 'D', 'C')],
+    'mora tapinella': [stalk(.13, -.05, .95), ['p', 'M-.95 -.15 Q-.72 -.75 -.3 -.5 Q0 -.85 .3 -.5 Q.72 -.75 .95 -.15 Q0 .15 -.95 -.15 Z', 'm'], S('M-.5 -.05 L-.3 -.3 M0 0 L0 -.35 M.5 -.05 L.3 -.3', 'D', 1.5)],
+    'glowing mushroom': [['E', 0, -.15, .98, .98, 0, 'rgba(120,255,220,.22)'], stalk(.18, -.1, .9, 'L'), ['p', 'M-.8 -.05 Q-.8 -.85 0 -.85 Q.8 -.85 .8 -.05 Z', 'm'], ...dots([[-.3, -.4], [.3, -.45]], .09, 'W', 'C')],
+    'luminous russula': [['E', 0, -.2, .9, .6, 0, 'rgba(150,230,255,.25)'], stalk(.15, -.1, .95), ['p', 'M-.95 -.1 Q-.7 -.75 0 -.75 Q.7 -.75 .95 -.1 Q0 .15 -.95 -.1 Z', 'm'], S('M-.7 -.1 L-.45 -.5 M-.25 -.05 L-.1 -.6 M.2 -.05 L.1 -.6 M.65 -.1 L.45 -.5', 'L', 1.5)],
+    'hydnum azure giant spore': [['c', 0, 0, .68, 'm'], ...ray(14, .66, .98, 'D', 3), ...dots([[-.25, -.25], [.2, .05], [-.05, .3]], .1, 'L', 'C')],
+    'steel-blue entoloma': [stalk(.07, -.1, .95), ['p', 'M-.5 0 Q-.5 -.85 0 -.95 Q.5 -.85 .5 0 Z', 'm'], ['c', 0, -.78, .09, 'L']],
+    'blister pod cap': [['p', 'M0 -.95 Q.9 -.2 .55 .55 Q0 1.05 -.55 .55 Q-.9 -.2 0 -.95 Z', 'm'], ...dots([[-.25, -.1], [.2, .15], [-.05, .5], [.15, -.45], [-.3, .35]], .11, 'L')],
+    'wisp stalk caps': [...[[-.5, .3], [0, 0], [.5, .35]].flatMap(([x, t]) => [S(`M${x} 1 L${x} ${t}`, '#dfe8ee', 3), ['p', `M${x - .24} ${t} Q${x - .22} ${t - .35} ${x} ${t - .35} Q${x + .22} ${t - .35} ${x + .24} ${t} Z`, 'm']])],
+    "worm's head cap": [S('M0 0 Q.45 .5 -.2 .85', '#e0d0a8', 6), ['p', 'M-.8 0 Q-.8 -.9 .1 -.9 Q.9 -.8 .8 0 Z', 'm'], S('M-.4 -.8 Q-.3 -.4 -.4 0 M0 -.88 Q.1 -.4 0 0 M.45 -.78 Q.45 -.4 .45 0', 'D', 1.5), ...dots([[-.35, -.55], [.3, -.6]], .07, 'W', 'C')],
+    'fungus stalk': [['p', 'M-.35 -.9 L-.3 .95 L.3 .95 L.35 -.9 Z', 'm'], S('M-.33 -.35 L.33 -.35', 'D', 2), S('M-.31 .2 L.31 .2', 'D', 2), S('M-.3 .65 L.3 .65', 'D', 2), ['e', 0, -.9, .35, .1, 0, 'L']],
+    // ---- pods ----
+    'swamp fungal pod': [['e', 0, .25, .62, .62, 0, 'm'], ['p', 'M-.5 -.25 L-.38 -.9 L-.1 -.5 L.15 -.95 L.3 -.5 L.55 -.8 L.5 -.25 Z', 'L'], ...dots([[-.2, .2], [.2, .4], [.15, .05]], .09, 'D', 'C')],
+    'ashen grass pod': [['p', 'M0 -1 Q.6 -.2 0 1 Q-.6 -.2 0 -1 Z', 'm'], S('M0 -.9 Q.15 0 0 .9', 'D', 1.5), ...dots([[-.12, -.2], [.1, .2]], .07, 'L', 'C')],
+    'grass pod': [['p', 'M-.85 -.4 Q0 -1.05 .85 -.4 Q0 .95 -.85 -.4 Z', 'm'], ...dots([[-.35, -.25], [0, -.1], [.35, -.25]], .14, 'L'), S('M0 .8 L0 1', GR, 3)],
+    'wild grass pod': [['p', 'M-.4 -.5 Q-.4 -1 0 -1 Q.4 -1 .4 -.5 Q.5 .2 0 .55 Q-.5 .2 -.4 -.5 Z', 'm'], S('M0 .5 Q-.3 .8 -.1 1 M0 .5 Q.3 .8 .2 1', 'D', 2), S('M-.1 -.8 Q-.05 -.3 -.1 .2', 'D', 1.5)],
+    // ---- moss, tendrils, fibres ----
+    'emperor parasol moss': [S('M0 -.2 L0 .9', 'D', 3), ['p', 'M-.95 -.05 Q0 -1.15 .95 -.05 Q0 -.35 -.95 -.05 Z', 'm'], ...dots([[-.5, -.2], [0, -.5], [.5, -.2]], .08, 'L', 'C')],
+    'hanging moss': [S('M-.9 -.85 L.9 -.85', '#6a5a3a', 4), ...[-.75, -.5, -.25, 0, .25, .5, .75].map((x, i) => S(`M${x} -.85 Q${x + (i % 2 ? .12 : -.12)} ${-.1 + i % 3 * .15} ${x} ${.4 + i % 3 * .25}`, i % 2 ? 'm' : 'd', 3.5))],
+    'giant lichen': [...pet(8, .55, .3, .38, 'm'), ...pet(6, .25, .2, .28, 'l', .3), ['C', 0, 0, .1, 'L']],
+    'creep cluster': [S('M-.8 .9 Q-.9 .3 -.4 .1 Q.1 -.1 -.1 -.5 Q-.3 -.85 .2 -.9', 'm', 4), S('M.2 .95 Q.9 .6 .6 .1 Q.4 -.2 .8 -.5', 'd', 4), S('M0 .9 Q.1 .5 -.1 .3', 'l', 3)],
+    'ash creep cluster': [S('M-.8 .9 Q-.9 .3 -.4 .1 Q.1 -.1 -.1 -.5 Q-.3 -.85 .2 -.9', '#7a7064', 4), S('M.2 .95 Q.9 .6 .6 .1 Q.4 -.2 .8 -.5', '#7a7064', 4), ...dots([[-.5, -.25], [.4, .35], [-.1, .6], [.1, -.3], [.55, -.1]], .09, '#c8c2b8', 'C')],
+    'scathecraw': [...[[-.7, -.8], [-.35, -1], [0, -1.05], [.35, -.95], [.7, -.75]].map(([x, y]) => S(`M0 .9 Q${x * .3} ${y * .1} ${x} ${y}`, 'm', 2.5)), ...dots([[-.7, -.8], [0, -1.05], [.7, -.75]], .08, 'D', 'C')],
+    'bloodgrass': [...[-.6, -.3, 0, .3, .6].map((x, i) => S(`M${x * .3} .95 Q${x * 1.1} ${-.1 - i % 2 * .2} ${x * 1.3} ${-.85 + i % 3 * .1}`, 'm', 3.5)), ['e', 0, .65, .07, .14, 0, 'D']],
+    'hypha facia': [...ray(8, 0, .92, 'm', 1.5), S('M-.45 -.2 L0 -.5 L.45 -.2 L.4 .35 L-.4 .35 Z', 'm', 1.5), S('M-.8 -.35 L0 -.9 L.8 -.35 L.7 .55 L-.7 .55 Z', 'm', 1.5), ['C', 0, 0, .1, 'L']],
+    'wisp wrappings': [['p', 'M-.85 -.5 Q0 -.85 .85 -.5 L.85 .5 Q0 .85 -.85 .5 Z', 'm'], S('M-.6 -.7 L-.45 .7 M-.2 -.78 L-.05 .78 M.25 -.78 L.35 .75 M.6 -.65 L.7 .6', 'D', 2), S('M.85 .3 Q1 .7 .6 .95', 'm', 4)],
+    'kresh fiber': [S('M-.9 .55 Q-.3 -.85 .2 .2 Q.5 .8 .9 -.55', 'm', 6), S('M-.9 .5 Q-.3 -.8 .2 .2 Q.5 .7 .9 -.5', 'L', 2), S('M-.9 .1 Q-.5 .7 .1 -.2 Q.5 -.8 .9 .2', 'D', 4)],
+    'daedra silk': [['c', 0, 0, .8, 'm'], S('M-.7 0 Q0 -.95 .7 0 Q0 .95 -.7 0', 'L', 2), S('M-.45 0 Q0 -.55 .45 0 Q0 .55 -.45 0', 'L', 2), ['C', 0, 0, .12, 'D'], ...ray(4, .8, 1, '#c8a0e0', 2, .8)],
+    // ---- leaves ----
+    'elves ear': [['p', 'M-.2 1 Q-1.05 .1 -.1 -1 Q.45 -.5 .5 .1 Q.4 .7 -.2 1 Z', 'm'], S('M-.2 .9 Q-.3 0 -.05 -.85', 'D', 1.5)],
+    'aloe vera leaves': [['p', 'M-.2 .95 L-.85 -.45 L-.4 -.15 Z', 'd'], ['p', 'M.2 .95 L.85 -.45 L.4 -.15 Z', 'd'], ['p', 'M-.22 .95 L0 -1 L.22 .95 Z', 'm'], ...dots([[-.1, -.4], [.1, -.1], [-.1, .2]], .04, 'L', 'C')],
+    'hackle-lo leaf': [['p', 'M0 -1 L.25 -.7 L.55 -.65 L.4 -.35 L.7 -.1 L.35 .1 L.45 .5 L.15 .5 L0 .95 L-.15 .5 L-.45 .5 L-.35 .1 L-.7 -.1 L-.4 -.35 L-.55 -.65 L-.25 -.7 Z', 'm'], S('M0 -.8 L0 .85', 'D', 1.5)],
+    'marshmerrow': [['p', 'M0 .1 L-.4 -.85 Q-1 -.25 -.8 .5 Q0 1.1 .8 .5 Q1 -.25 .4 -.85 Z', 'm'], S('M0 .1 L0 .9 M0 .1 L-.5 .5 M0 .1 L.5 .5', 'D', 1.5)],
+    'frost mirriam': [S('M0 .95 L0 -.95', 'm', 3), ...[-.6, -.25, .1, .45].flatMap((y, i) => [['e', -.3 + i * .03, y, .3 - i * .03, .1, -.4, 'm'], ['e', .3 - i * .03, y, .3 - i * .03, .1, .4, 'm']]), ...dots([[-.3, -.6], [.25, -.2], [-.2, .15]], .05, 'W', 'C')],
+    'harrada': [...pet(5, .45, .2, .5, 'm'), ['c', 0, 0, .15, 'D']],
+    'roobrush': [['p', 'M0 -1 Q.35 -.1 .13 1 L-.12 1 Q-.32 -.1 0 -1 Z', 'm'], ['p', 'M-.8 -.6 Q-.2 -.1 -.1 .8 L-.3 .8 Q-.6 .2 -.8 -.6 Z', 'd'], S('M0 -.8 L0 .9', 'D', 1.5)],
+    "bungler's bane": [...pet(6, .5, .18, .5, 'm'), ...dots([[0, -.7], [.5, -.35], [.5, .35], [0, .7], [-.5, .35], [-.5, -.35]], .06, 'W', 'C'), ['c', 0, 0, .14, 'D']],
+    'screaming maw': [['p', 'M-.8 -.6 Q0 -1.1 .8 -.6 Q.9 .4 0 .95 Q-.9 .4 -.8 -.6 Z', 'm'], ['p', 'M-.45 -.1 Q0 .35 .45 -.1 Q0 .75 -.45 -.1 Z', '#3a0a0a'], ['f', 'M-.3 0 L-.2 .2 L-.1 .05 L0 .25 L.1 .05 L.2 .2 L.3 0 Z', 'W']],
+    'thorn hook': [['p', 'M-.6 .95 Q-.95 -.6 .5 -.92 Q.92 -.9 .85 -.6 Q-.15 -.55 -.22 .95 Z', 'm'], ['p', 'M-.2 .5 L-.75 .35 L-.3 .8 Z', 'd']],
+    'nirnroot': [['E', 0, 0, .98, .98, 0, 'rgba(106,240,200,.2)'], ['p', 'M0 .25 Q-.95 -.2 -.45 -.95 Q-.05 -.6 0 -.25 Q.05 -.6 .45 -.95 Q.95 -.2 0 .25 Z', 'm'], S('M0 .25 L0 .95 M0 .5 Q-.4 .6 -.55 .9 M0 .5 Q.4 .6 .55 .9', 'D', 2.5), S('M0 .2 L0 -.5', 'L', 1.5)],
+    'crimson nirnroot': [['E', 0, 0, .98, .98, 0, 'rgba(255,100,120,.2)'], ['p', 'M0 .3 Q-.35 -.3 -.15 -1 Q0 -.6 0 -.3 Q0 -.6 .15 -1 Q.35 -.3 0 .3 Z', 'm'], ['p', 'M-.1 .2 Q-.95 .05 -.9 -.6 Q-.3 -.4 -.1 .2 Z', 'd'], ['p', 'M.1 .2 Q.95 .05 .9 -.6 Q.3 -.4 .1 .2 Z', 'd'], S('M0 .3 L0 .95 M0 .6 Q-.4 .7 -.5 .95', 'D', 2.5)],
+    // ---- roots, wood, bulbs ----
+    'canis root': [['p', 'M-.15 -.9 Q.6 -.4 .2 -.1 Q.7 .3 .1 .6 Q-.1 .9 -.3 .95 Q-.2 .5 -.6 .2 Q-.1 -.1 -.5 -.5 Q-.3 -.7 -.15 -.9 Z', 'm'], S('M-.1 -.6 Q.2 -.1 -.1 .3', 'D', 1.5)],
+    'taproot': [['p', 'M-.3 -.5 L.3 -.5 L.06 1 L-.06 1 Z', 'm'], S('M-.2 -.5 Q-.5 -.8 -.6 -1 M0 -.5 L0 -1 M.2 -.5 Q.5 -.8 .6 -1', GR, 4), S('M-.2 -.1 L.2 -.15 M-.15 .3 L.15 .27', 'D', 1.5)],
+    'trama root': [S('M0 -.9 Q.12 0 0 .9', 'm', 7), S('M0 -.1 Q-.5 -.1 -.8 .4', 'm', 5), S('M0 .2 Q.5 .2 .8 .7', 'm', 5), S('M0 -.5 Q.4 -.5 .7 -.8', 'd', 4), ['C', 0, -.9, .1, 'L']],
+    'jarrin root': [['p', 'M-.5 -.5 Q0 -.95 .5 -.5 Q.9 0 .55 .6 Q0 1 -.55 .6 Q-.9 0 -.5 -.5 Z', 'm'], ...dots([[-.35, -.1], [.3, .2], [-.1, .5], [.2, -.4]], .12, 'D', 'C'), S('M-.1 -.9 L-.3 -1 M.1 -.9 L.3 -1', 'D', 3)],
+    'corkbulb root': [S('M-.15 -.6 Q-.3 -.9 -.5 -1 M.15 -.6 Q.3 -.9 .5 -1', GR, 3), ['e', 0, .1, .7, .75, 0, 'm'], ...dots([[-.3, -.1], [.25, .1], [0, .5], [-.35, .4], [.3, .5]], .08, 'D', 'C')],
+    'thistle branch': [S('M-.85 .9 L.45 -.5', '#6a5a3a', 4), ...ray(10, .25, .55, 'D', 2.5, 0, .55, -.55), ['c', .55, -.55, .27, 'm'], ['c', -.2, .1, .15, 'm']],
+    'spiddal stick': [S('M-.8 .9 L.8 -.85', '#7a5a3a', 6), S('M-.1 .1 L.4 .2', '#7a5a3a', 3), S('M.3 -.4 L.1 -.75', '#7a5a3a', 3), ['c', -.3, .45, .08, 'D']],
+    'burnt spriggan wood': [S('M-.7 .9 L.1 -.1 L.2 -.9', 'm', 7), S('M.1 -.1 L.8 -.4', 'm', 5), ...dots([[-.2, .4], [.1, -.15], [.15, -.6]], .08, '#e8742a', 'C')],
+    'gnarl bark': [['p', 'M-.7 -.8 L.6 -.9 L.8 .6 L-.5 .9 Z', 'm'], S('M-.4 -.7 L-.3 .8 M0 -.8 L.1 .8 M.4 -.85 L.5 .7', 'D', 2), ['C', -.15, .1, .09, 'D']],
+    'garlic': [['p', 'M0 -.95 Q.2 -.5 .8 .2 Q.7 .9 0 .9 Q-.7 .9 -.8 .2 Q-.2 -.5 0 -.95 Z', 'm'], S('M0 -.6 Q-.35 .2 0 .9 M0 -.6 Q.35 .2 0 .9', 'D', 1.5), S('M0 .9 L-.1 1', 'D', 2)],
+    // ---- berries and fruit ----
+    'juniper berries': [S('M-.85 .6 L.7 -.75', '#4a3a2a', 3), ...ray(6, .1, .4, '#3f6a3a', 2, 1.2, -.5, .3), ...dots([[-.3, -.1], [.1, .15], [.15, -.4], [-.5, .45]], .25, 'm'), ...dots([[-.37, -.17], [.03, .08], [.08, -.47]], .06, 'L', 'C')],
+    'snowberries': [S('M0 1 L0 .1', GR, 2.5), ...dots([[-.4, -.2], [.4, -.2], [0, -.55], [0, .05], [-.2, .45]], .28, 'm'), ...dots([[-.48, -.28], [.32, -.28], [-.08, -.63]], .06, '#fff', 'C')],
+    'jazbay grapes': [S('M0 -.7 L0 -1', '#4a3a2a', 3), ...dots([[-.45, -.4], [0, -.4], [.45, -.4], [-.25, 0], [.25, 0], [0, .4]], .27, 'm'), ...dots([[-.5, -.47], [-.05, -.47], [.4, -.47]], .06, 'L', 'C')],
+    'salmon roe': dots([[-.4, .25], [.35, .3], [0, .35], [-.5, -.2], [.1, -.15], [.55, -.15], [-.2, -.55], [.3, -.55]], .28, 'm').concat(dots([[-.5, -.28], [.0, -.23], [-.3, -.62]], .06, '#ffe0b0', 'C')),
+    'comberry': [['c', 0, .12, .7, 'm'], ['p', 'M0 -.6 L-.25 -.4 L-.5 -.45 L-.3 -.25 L-.4 0 L-.1 -.15 L0 .1 L.1 -.15 L.4 0 L.3 -.25 L.5 -.45 L.25 -.4 Z', 'D'], ['C', -.3, .3, .1, 'L']],
+    'chokeberry': [S('M-.7 -.8 Q0 -.3 .4 .8', '#4a3a2a', 2.5), ...dots([[-.4, -.35], [.1, -.5], [-.15, 0], [.3, 0], [.05, .45], [.4, .5]], .22, 'm'), ...dots([[-.45, -.42], [.05, -.57]], .05, 'L', 'C')],
+    'ironwood fruit': [['e', 0, .05, .68, .88, 0, 'm'], S('M-.4 -.6 Q-.5 0 -.35 .7 M0 -.8 L0 .85 M.4 -.6 Q.5 0 .35 .7', 'D', 2), S('M0 -.9 Q.1 -1.05 .25 -1', '#4a3a2a', 3)],
+    'alocasia fruit': [['e', 0, .1, .62, .78, 0, 'm'], ...ray(12, .62, .98, 'D', 3, .26), ['C', -.2, -.1, .1, 'L']],
+    'ambrosia': [['c', 0, .15, .72, 'm'], S('M0 -.55 Q.1 -.85 .35 -.95', '#4a3a2a', 3), ['p', 'M.1 -.7 Q.4 -1 .6 -.7 Q.35 -.5 .1 -.7 Z', GR], S('M-.45 .15 Q-.2 -.3 .3 -.2', 'L', 2.5), ['C', -.3, .4, .08, 'L']],
+    // ---- feathers, wings, bugs ----
+    'hagraven feathers': [['p', 'M-.5 .9 Q-.9 -.1 .3 -.95 L.1 -.6 L.45 -.55 L.1 -.2 L.4 -.1 L0 .2 L.2 .4 Z', 'm'], S('M-.55 .95 L.3 -.9', '#1a1a1e', 2.5)],
+    'hawk feathers': [['p', 'M-.5 .95 Q-1 -.2 .5 -.95 Q.9 .2 -.5 .95 Z', 'm'], S('M-.35 .6 L.1 .35 M-.4 .15 L.15 -.1 M-.2 -.25 L.3 -.4', 'D', 2.5), S('M-.55 .95 L.5 -.9', 'D', 2)],
+    'felsaad tern feathers': [['p', 'M-.5 .95 Q-1 -.2 .5 -.95 Q.9 .2 -.5 .95 Z', 'W'], ['f', 'M.5 -.95 Q.2 -.8 .05 -.5 Q.45 -.6 .65 -.5 Q.7 -.8 .5 -.95 Z', 'm'], S('M-.55 .95 L.5 -.9', '#b0a898', 2)],
+    'luna moth wing': [['p', 'M-.9 .9 Q-1 -.8 .4 -.9 Q.9 -.3 .1 .1 Q.3 .6 -.9 .9 Z', 'm'], ['p', 'M-.3 .5 Q-.2 .85 .4 1 Q.1 .55 -.1 .2 Z', 'd'], ['c', -.3, -.35, .2, '#efe0a8'], ['C', -.3, -.35, .09, '#2a4a30'], S('M-.9 .9 L.3 -.3', 'D', 1.5)],
+    'monarch butterfly wing': [['p', 'M-.9 .1 Q-.7 -.95 .3 -.9 Q.95 -.5 .5 .1 Q.8 .8 -.1 .9 Q-.6 .85 -.9 .1 Z', 'm'], S('M-.8 .1 L.4 -.6 M-.8 .1 L.2 .55 M-.8 .1 L.5 0', '#1a1a1a', 2.5), ...dots([[.3, -.78], [.65, -.45], [.55, .55], [.15, .75]], .06, 'W', 'C')],
+    'butterfly wing': [['p', 'M-.9 .2 Q-1 -.8 .1 -.85 Q.9 -.6 .55 -.05 Q.9 .75 .05 .9 Q-.7 .9 -.9 .2 Z', 'm'], ['c', -.2, -.35, .22, 'L'], ['c', -.05, .5, .15, 'L']],
+    'blue butterfly wing': [['p', 'M-.9 .2 Q-1 -.8 .1 -.85 Q.9 -.6 .55 -.05 Q.9 .75 .05 .9 Q-.7 .9 -.9 .2 Z', 'm'], ['f', 'M-.6 .1 Q-.6 -.5 .1 -.6 Q.5 -.4 .2 0 Q.3 .45 -.1 .65 Q-.5 .55 -.6 .1 Z', 'L'], S('M-.9 .2 L.5 -.05', 'D', 1.5)],
+    'green butterfly wing': [['p', 'M-.95 .1 L-.75 -.75 L-.3 -.55 L0 -.95 L.4 -.6 L.85 -.45 L.55 -.05 L.8 .5 L.35 .55 L.1 .95 L-.35 .6 Z', 'm'], S('M-.95 .1 L.5 -.1 M-.5 .1 L0 -.7 M-.3 .15 L.1 .75', 'D', 1.5)],
+    'purple butterfly wing': [['p', 'M-.9 .15 Q-1 -.85 .15 -.9 Q.9 -.55 .5 -.05 Q.85 .7 0 .92 Q-.75 .85 -.9 .15 Z', 'm'], ...dots([[-.35, -.35], [.2, -.5], [-.2, .2], [.2, .45], [-.55, .5]], .11, 'L', 'C')],
+    'ancestor moth wing': [['p', 'M-.9 .8 Q-.95 -.5 -.2 -.85 Q.6 -.9 .85 -.2 Q.4 .1 .5 .6 Q-.2 1 -.9 .8 Z', 'm'], S('M-.8 .7 Q-.3 .1 .7 -.2 M-.7 .4 Q-.2 -.1 .5 -.5', 'D', 1.5), ...dots([[.05, -.5], [-.3, -.05]], .1, 'D', 'C')],
+    'orange dartwing': [['p', 'M-.95 .55 Q-.2 -.95 .95 -.75 Q.3 .6 -.95 .55 Z', 'rgba(255,170,70,.7)'], S('M-.9 .5 L.8 -.65 M-.5 .35 L-.2 -.4 M-.1 .15 L.3 -.55 M.3 -.1 L.5 -.6', 'm', 1.5), ['f', 'M.55 -.55 L.9 -.75 L.8 -.5 Z', 'D']],
+    'blue dartwing': [['p', 'M-.95 -.5 Q.2 -1 .95 .2 Q-.3 .7 -.95 -.5 Z', 'rgba(110,170,255,.7)'], S('M-.9 -.45 L.8 .1 M-.5 -.4 L-.3 .25 M-.1 -.35 L.2 .3 M.3 -.2 L.5 .2', 'm', 1.5), ['f', 'M.55 .0 L.95 .2 L.7 .3 Z', 'D']],
+    'torchbug thorax': [['E', 0, .2, .98, .98, 0, 'rgba(255,200,60,.28)'], S('M-.4 -.1 L-.85 -.3 M-.4 .1 L-.9 .15 M.4 -.1 L.85 -.3 M.4 .1 L.9 .15', '#2a2a2a', 2), ['e', 0, -.4, .26, .28, 0, '#2a2a2a'], ['e', 0, .3, .42, .52, 0, 'm'], ['E', 0, .3, .2, .3, 0, '#fff0a8']],
+    'bliss bug thorax': [S('M-.2 -.6 L-.5 -.95 M.2 -.6 L.5 -.95', '#3a4a2a', 2), ['e', 0, -.1, .5, .8, 0, 'm'], S('M-.45 -.3 L.45 -.3 M-.5 .1 L.5 .1 M-.4 .5 L.4 .5', 'D', 2), ['C', -.15, -.55, .08, 'L']],
+    'bee': [['E', -.35, -.45, .35, .25, -.5, 'rgba(230,240,255,.8)'], ['E', .35, -.45, .35, .25, .5, 'rgba(230,240,255,.8)'], ['e', 0, .1, .5, .7, 0, 'm'], S('M-.45 -.05 L.45 -.05 M-.5 .35 L.5 .35', '#222', 6), ['p', 'M-.08 .75 L0 1 L.08 .75 Z', '#222']],
+    'angler larvae': [S('M-.6 .85 Q-.9 .2 -.3 .1 Q.3 0 .1 -.5 Q-.1 -.85 .4 -.8', 'm', 9), S('M.4 -.8 Q.7 -1.05 .85 -.7', '#7a6a58', 2), ['c', .85, -.7, .12, '#7af0ff'], ...dots([[-.55, .55], [-.25, .12], [.1, -.15]], .05, 'D', 'C')],
+    // ---- eyes and hearts ----
+    'eye of sabre cat': [['p', 'M-.95 0 Q0 -.8 .95 0 Q0 .8 -.95 0 Z', '#ece3d2'], ['c', 0, 0, .42, 'm'], ['e', 0, 0, .09, .4, 0, '#111'], ['C', -.15, -.15, .06, '#fff']],
+    "watcher's eye": [S('M0 .6 Q.3 .9 .1 1', '#a05a5a', 5), ['c', 0, 0, .72, '#e8e2d0'], S('M-.6 -.3 L-.3 -.1 M.6 -.3 L.3 -.1 M-.5 .4 L-.3 .2', '#c06a6a', 1.5), ['c', 0, 0, .36, 'm'], ['C', 0, 0, .16, '#111']],
+    "blind watcher's eye": [S('M0 .6 Q.3 .9 .1 1', '#8a7a7a', 5), ['c', 0, 0, .72, 'm'], ['C', 0, 0, .34, 'rgba(255,255,255,.75)'], ['C', .05, .05, .12, 'rgba(60,60,70,.6)'], S('M-.6 -.3 L-.35 -.1 M.6 -.3 L.35 -.1', 'D', 1.5)],
+    'human heart': [S('M-.2 -.4 L-.3 -.95 M.15 -.4 L.3 -.95', '#7a1a1a', 5), ['p', 'M0 .95 Q-1 .2 -.7 -.4 Q-.3 -.8 0 -.35 Q.25 -.7 .65 -.55 Q1 -.1 0 .95 Z', 'm'], ['e', -.4, -.1, .12, .26, .6, 'L']],
+    'daedra heart': [['E', 0, 0, .98, .98, 0, 'rgba(255,90,40,.25)'], ['p', 'M-.5 -.5 L-.85 -1 L-.2 -.7 Z', '#2a1a1a'], ['p', 'M.5 -.5 L.85 -1 L.2 -.7 Z', '#2a1a1a'], ['p', 'M0 .95 Q-1.1 .2 -.7 -.4 Q-.35 -.8 0 -.35 Q.3 -.8 .7 -.4 Q1.1 .2 0 .95 Z', 'm'], S('M-.4 -.1 L-.1 .2 L-.2 .5 M.35 -.1 L.1 .25', '#ffcf6a', 2)],
+    'briar heart': [...ray(10, .6, 1, '#3a5a22', 3, .3), ['p', 'M0 .9 Q-1 .2 -.7 -.4 Q-.3 -.8 0 -.35 Q.25 -.7 .65 -.55 Q1 -.1 0 .9 Z', 'm'], S('M-.4 -.2 Q-.1 .2 -.3 .5 M.3 -.2 Q.1 .2 .3 .45', 'D', 2)],
+    'corrupted human heart': [['p', 'M0 .95 Q-1 .2 -.7 -.4 Q-.3 -.8 0 -.35 Q.25 -.7 .65 -.55 Q1 -.1 0 .95 Z', 'm'], S('M-.5 -.1 L-.1 .1 L-.2 .4 L.1 .6 M.3 -.3 L.1 0', '#b07ad0', 2), S('M0 .95 Q.1 1.05 -.1 1.1', 'D', 3), ['C', .35, .25, .09, '#b07ad0']],
+    'heart of order': [...ray(8, .7, 1, 'D', 6), ['c', 0, 0, .78, 'm'], ['c', 0, 0, .5, 'l'], S('M-.3 0 L0 .3 L.3 0 L0 -.3 Z', 'D', 2), ['C', 0, 0, .1, 'W']],
+    // ---- claws, teeth, horns ----
+    'ice wraith teeth': [['p', 'M-.8 .9 L-.65 -.3 L-.35 .9 Z', 'm'], ['p', 'M-.4 .95 L0 -1 L.4 .95 Z', 'l'], ['p', 'M.35 .9 L.65 -.5 L.85 .9 Z', 'm'], S('M0 -.8 L-.02 .7', 'W', 1.5)],
+    'bear claws': [...[-.45, 0, .45].map((x, i) => ['p', `M${x - .2} .9 Q${x - .3} -.2 ${x + .05} ${-.85 + i * .08} Q${x + .1} -.1 ${x + .15} .9 Z`, 'm']), ['f', 'M-.7 .8 L.6 .8 L.6 1 L-.7 1 Z', 'D']],
+    'sabre cat tooth': [['p', 'M-.4 -.95 L.4 -.95 Q.35 .1 -.05 1 Q-.35 .1 -.4 -.95 Z', 'm'], ['f', 'M-.42 -1 L.42 -1 L.4 -.7 L-.4 -.7 Z', '#c8a0a0'], S('M-.15 -.5 Q-.15 0 -.05 .6', 'W', 1.5)],
+    'hagraven claw': [['p', 'M-.5 .9 L-.2 .1 Q-.1 -.8 .7 -.9 Q.1 -.5 .2 .2 L.3 .9 Z', 'm'], ['e', 0, .85, .45, .14, 0, 'D'], S('M-.05 0 Q0 -.4 .3 -.7', 'L', 1.5)],
+    "hawk's beak": [['p', 'M-.8 -.6 Q.2 -.9 .85 .2 Q.8 .7 .5 .8 Q.3 .1 -.8 -.1 Z', 'm'], ['C', -.3, -.45, .06, 'D'], S('M-.75 -.2 L.4 .35', 'D', 1.5)],
+    "ogre's teeth": [...[[-.5, -.1, .32], [.05, -.25, .36], [.55, 0, .3]].flatMap(([x, y, w]) => [['p', `M${x - w * .6} ${y + .35} L${x - w * .35} ${y + .95} L${x} ${y + .8} L${x + w * .35} ${y + .95} L${x + w * .6} ${y + .35} Z`, 'D'], ['e', x, y, w, .4, 0, 'm']])],
+    'daedroth teeth': [['p', 'M-.95 -.2 Q0 .35 .95 -.2 L.95 -.45 Q0 .1 -.95 -.45 Z', '#8a4a4a'], ...[-.75, -.4, -.05, .3, .65].map((x, i) => ['p', `M${x - .13} ${-.2 + Math.abs(x) * .3} L${x} ${.5 + (i % 2) * .3} L${x + .13} ${-.2 + Math.abs(x) * .3} Z`, 'm'])],
+    'boar tusk': [['p', 'M-.7 .9 Q-.9 -.4 .3 -.9 Q.9 -1 .85 -.8 Q.2 -.35 -.3 .9 Z', 'm'], S('M-.55 .6 Q-.5 -.2 .2 -.7', 'L', 1.5), S('M-.65 .55 L-.25 .6', 'D', 2)],
+    'minotaur horn': [['p', 'M-.75 .95 Q-1 -.3 .2 -.95 Q.85 -1 .9 -.7 Q.1 -.55 -.2 .95 Z', 'm'], S('M-.75 .5 L-.3 .5 M-.78 .1 L-.38 .1 M-.55 -.3 L-.2 -.15', 'D', 2.5)],
+    'large antlers': [S('M0 .95 L0 -.1', 'm', 5), S('M0 .3 Q-.6 .1 -.7 -.5 M0 -.1 Q-.4 -.3 -.45 -.95 M0 .3 Q.6 .1 .7 -.5 M0 -.1 Q.4 -.3 .45 -.95 M0 -.1 L0 -.95', 'm', 4), S('M-.6 .05 L-.9 -.15 M.6 .05 L.9 -.15', 'm', 3)],
+    'small antlers': [['e', 0, .8, .45, .2, 0, 'D'], S('M-.2 .75 Q-.6 .2 -.5 -.6 M-.4 .1 L-.8 -.1 M.2 .75 Q.6 .2 .5 -.6 M.4 .1 L.8 -.1', 'm', 5)],
+    'chaurus hunter antennae': [S('M-.3 .95 Q-.9 .2 -.6 -.9', 'm', 4), S('M.3 .95 Q.9 .2 .6 -.9', 'm', 4), ['c', -.6, -.9, .1, 'L'], ['c', .6, -.9, .1, 'L'], ['e', 0, .9, .45, .15, 0, 'D']],
+    // ---- flesh and hides ----
+    'troll fat': [...dots([[-.4, .25], [.4, .3], [0, -.35]], .5, 'm'), ['C', -.15, -.5, .12, 'W'], ['C', -.5, .1, .1, 'W']],
+    'human flesh': [['p', 'M-.8 -.4 Q0 -.8 .8 -.4 Q.9 .5 .1 .8 Q-.8 .8 -.8 -.4 Z', 'm'], S('M-.5 -.2 Q0 -.1 .5 -.2 M-.4 .2 Q0 .3 .5 .15', 'L', 2), ['e', .65, .6, .16, .1, .6, '#ece3d2']],
+    'mort flesh': [['p', 'M-.8 -.4 Q0 -.8 .8 -.4 Q.9 .5 .1 .8 Q-.8 .8 -.8 -.4 Z', 'm'], ...dots([[-.3, -.2], [.3, .1], [-.1, .35]], .12, '#7a8a4a', 'C'), ...dots([[.4, -.3], [-.5, .3]], .05, '#e8e8d0', 'C')],
+    'falmer ear': [['p', 'M-.55 .8 Q-.6 -.3 .1 -1 Q.3 -.4 .7 -.35 Q.6 .3 .2 .85 Q-.2 1 -.55 .8 Z', 'm'], S('M-.2 .5 Q-.15 -.1 .1 -.6', 'D', 2), S('M.1 .55 Q.2 .1 .4 -.1', 'D', 2)],
+    "giant's toe": [['e', 0, .2, .55, .78, 0, 'm'], ['p', 'M-.3 -.45 Q0 -.75 .3 -.45 Q.3 -.2 0 -.15 Q-.3 -.2 -.3 -.45 Z', '#e6d8b8'], S('M-.35 .3 L-.15 .35 M.3 .5 L.1 .55', 'D', 1.5)],
+    'skeever tail': [S('M-.8 .8 Q-.2 .95 0 .25 Q.2 -.5 .8 -.7', 'm', 7), S('M-.5 .75 L-.45 .9 M-.2 .65 L-.1 .8 M.05 .1 L.2 .2 M.3 -.35 L.45 -.25', 'D', 1.5)],
+    'charred skeever hide': [['p', 'M-.6 -.8 L.1 -.6 L.7 -.8 L.9 -.1 L.6 .3 L.8 .85 L0 .6 L-.7 .9 L-.5 .1 L-.9 -.3 Z', 'm'], ...dots([[-.2, -.1], [.3, .2], [-.3, .4]], .09, '#e8742a', 'C'), S('M-.5 -.5 L-.45 -.3 M.4 -.4 L.45 -.2', 'L', 1.5)],
+    'kagouti hide': [['p', 'M-.6 -.8 L.1 -.6 L.7 -.8 L.9 -.1 L.6 .3 L.8 .85 L0 .6 L-.7 .9 L-.5 .1 L-.9 -.3 Z', 'm'], ...dots([[-.3, -.3], [.2, -.2], [-.1, .2], [.4, .45], [-.45, .5]], .12, 'D', 'C')],
+    'hunger tongue': [['p', 'M-.5 -.95 Q-.6 .3 0 .95 Q.6 .3 .5 -.95 Q0 -.7 -.5 -.95 Z', 'm'], S('M0 -.7 L0 .6', 'D', 2), ...dots([[-.25, -.2], [.25, -.1], [-.15, .35], [.2, .4]], .05, 'L', 'C')],
+    // ---- fish and jellies ----
+    'silverside perch': [['p', 'M-.95 0 Q-.4 -.55 .5 -.2 L.95 -.55 L.8 0 L.95 .55 L.5 .2 Q-.4 .55 -.95 0 Z', 'm'], ['p', 'M-.3 -.4 L-.2 -.75 L-.05 -.35 L.1 -.7 L.25 -.3 Z', 'D'], S('M-.2 -.2 L-.1 .3 M.1 -.15 L.2 .25', 'D', 2), ['c', -.65, -.05, .07, 'W']],
+    'river betty': [['p', 'M-.95 0 Q-.4 -.3 .4 -.15 L.95 -.4 L.9 .4 L.4 .15 Q-.4 .3 -.95 0 Z', 'm'], ['f', 'M-.5 -.22 Q0 -.7 .5 -.2 Z', 'D'], ['c', -.7, -.03, .06, 'W']],
+    'histcarp': [['p', 'M-.9 0 Q-.5 -.7 .3 -.55 L.95 -.5 L.75 0 L.95 .5 L.3 .55 Q-.5 .7 -.9 0 Z', 'm'], ...[[-.2, -.2], [.1, -.25], [-.25, .15], [.05, .1], [-.5, 0]].map(([x, y]) => ['s', `M${x - .1} ${y} Q${x} ${y + .12} ${x + .1} ${y}`, 'D', 1.5]), ['c', -.62, -.1, .07, 'W'], S('M-.9 .05 L-.75 .3', 'D', 1.5)],
+    'cyrodilic spadetail': [['p', 'M-.95 0 Q-.5 -.5 .1 -.3 L.5 -.05 L.95 -.4 L.9 0 L.95 .4 L.5 .05 L.1 .3 Q-.5 .5 -.95 0 Z', 'm'], ['f', 'M.5 -.05 L.95 -.4 L.9 0 L.95 .4 Z', 'D'], ['c', -.65, -.05, .07, 'W'], S('M-.3 -.3 L-.3 .3', 'D', 1.5)],
+    'abecean longfin': [['p', 'M-.7 0 Q-.3 -.4 .3 -.15 L.6 0 L.3 .15 Q-.3 .4 -.7 0 Z', 'm'], ['p', 'M-.4 -.2 Q-.2 -.95 .7 -.95 Q.3 -.6 .2 -.15 Z', 'l'], ['p', 'M.55 0 Q.95 -.5 .98 -.7 Q.9 0 .98 .7 Q.95 .5 .55 0 Z', 'd'], ['c', -.5, -.04, .05, 'W']],
+    'pearlfish': [['p', 'M-.95 0 Q-.4 -.45 .5 -.15 L.95 -.45 L.8 0 L.95 .45 L.5 .15 Q-.4 .45 -.95 0 Z', 'm'], ['f', 'M-.6 -.1 Q-.1 -.35 .3 -.1 Q-.1 -.15 -.6 -.1 Z', 'W'], ['c', -.7, -.03, .06, '#555'], ...dots([[.05, .1], [.3, .02]], .05, 'W', 'C')],
+    'netch jelly': [['p', 'M-.85 .1 Q-.85 -.9 0 -.9 Q.85 -.9 .85 .1 Q0 .3 -.85 .1 Z', 'm'], S('M-.6 .2 Q-.8 .6 -.55 1 M-.2 .25 Q-.3 .7 -.1 1 M.2 .25 Q.3 .7 .1 1 M.6 .2 Q.8 .6 .55 1', 'd', 3), ['e', -.3, -.5, .15, .2, .5, 'L']],
+    'ash hopper jelly': [['e', 0, .1, .7, .55, 0, 'm'], S('M-.5 .5 L-.8 .85 M.5 .5 L.8 .85 M-.2 .6 L-.3 .95 M.2 .6 L.3 .95', 'D', 3), ['c', -.2, -.1, .1, 'W'], ['c', .2, -.1, .1, 'W'], ['e', -.35, .0, .1, .06, .5, 'L']],
+    'scrib jelly': [['e', 0, 0, .9, .6, 0, 'm'], S('M-.4 -.5 Q-.45 0 -.4 .5 M0 -.6 Q0 0 0 .6 M.4 -.5 Q.45 0 .4 .5', 'D', 1.5), ['c', -.7, -.1, .09, '#222'], ['e', -.4, -.3, .2, .1, -.4, 'L']],
+    'red kelp gas bladder': [S('M0 .3 Q-.4 .6 -.3 1 M0 .3 Q.4 .7 .3 1', GR, 4), ['c', 0, -.2, .65, 'm'], ['e', -.25, -.4, .15, .2, .5, 'L'], S('M0 -.85 Q.2 -1 .4 -.95', GR, 3)],
+    'dreugh wax': [['p', 'M-.7 .6 L-.6 -.5 Q0 -.8 .6 -.5 L.7 .6 Q.5 .9 .25 .7 Q.2 1.05 .05 .7 Q-.3 .95 -.7 .6 Z', 'm'], ['e', -.25, -.35, .15, .1, -.4, 'L']],
+    // ---- eggs, pearls, comb ----
+    'chaurus eggs': [...dots([[-.4, .3], [.4, .3], [0, -.35]], .45, 'm'), ...dots([[-.4, .3], [.4, .3], [0, -.35]], .18, 'D', 'C'), ['C', -.55, .15, .07, 'W'], ['C', .25, .15, .07, 'W'], S('M-.1 .9 Q.1 .5 0 .1', '#7aa09a', 2)],
+    "hawk's egg": [['e', 0, 0, .7, .95, 0, 'm'], ...dots([[-.3, -.4], [.3, -.1], [-.2, .3], [.25, .5], [0, -.1]], .07, '#8a5a3a', 'C')],
+    "chicken's egg": [['e', 0, 0, .7, .95, 0, 'm'], ['e', -.28, -.35, .12, .22, .5, 'W']],
+    'rock warbler egg': [['e', 0, 0, .66, .9, 0, 'm'], ...dots([[-.3, -.4], [.25, -.5], [.3, 0], [-.2, .2], [.1, .55]], .1, '#6a7a8a', 'C')],
+    'spider egg': [S('M-.9 -.8 L.9 .8 M.9 -.8 L-.9 .8 M0 -1 L0 1 M-1 0 L1 0', '#cfcfd8', 1), ['c', 0, 0, .6, 'm'], ['e', -.2, -.25, .15, .1, -.5, 'W'], ...dots([[.2, .15], [-.15, .25]], .12, 'D', 'C')],
+    'pine thrush egg': [['e', 0, 0, .62, .86, 0, 'm'], ...dots([[-.2, -.4], [.2, -.2], [-.15, .1], [.25, .35], [-.25, .5], [.05, -.55]], .06, '#3a6a8a', 'C')],
+    'slaughterfish egg': dots([[-.5, .3], [0, .35], [.5, .3], [-.25, -.15], [.25, -.15], [0, -.6]], .3, 'm').concat(dots([[-.5, .3], [0, .35], [.5, .3], [-.25, -.15], [.25, -.15], [0, -.6]], .12, 'D', 'C')),
+    'small pearl': [['c', 0, 0, .45, 'm'], ['C', -.15, -.15, .12, 'W'], ['C', .15, .15, .05, 'l']],
+    'pearl': [['p', 'M-.95 .3 Q-.95 -.5 0 -.55 Q.95 -.5 .95 .3 Q.5 1 0 1 Q-.5 1 -.95 .3 Z', '#8a7a6a'], S('M-.6 .2 Q0 .5 .6 .2', 'L', 1.5), ['c', 0, 0, .5, 'm'], ['C', -.17, -.17, .14, 'W']],
+    'honeycomb': [...[[0, 0], [-.52, -.3], [.52, -.3], [0, -.6], [-.52, .3], [.52, .3], [0, .6]].map(([x, y]) => ['p', `M${x} ${y - .3} L${x + .26} ${y - .15} L${x + .26} ${y + .15} L${x} ${y + .3} L${x - .26} ${y + .15} L${x - .26} ${y - .15} Z`, 'm']), ['C', 0, 0, .08, 'D']],
+    'beehive husk': [['p', 'M-.8 .8 Q-.8 -.9 0 -.95 Q.8 -.9 .8 .8 Z', 'm'], S('M-.7 -.3 Q0 -.1 .7 -.3 M-.78 .2 Q0 .4 .78 .2 M-.8 .65 Q0 .85 .8 .65', 'D', 2), ['e', 0, .5, .2, .22, 0, '#2a1a0a']],
+    // ---- salts, dusts, shells ----
+    'frost salts': [['p', 'M-.8 .8 L-.6 -.2 L-.3 .8 Z', 'd'], ['p', 'M-.35 .9 L-.05 -.9 L.35 .9 Z', 'm'], ['p', 'M.3 .85 L.6 -.4 L.85 .85 Z', 'd'], ['f', 'M-.05 -.9 L.35 .9 L.1 .9 Z', 'L']],
+    'fire salts': [['E', 0, 0, .98, .98, 0, 'rgba(255,120,40,.25)'], ['p', 'M-.75 .8 L-.5 -.1 L-.2 .8 Z', 'd'], ['p', 'M-.35 .9 L-.05 -.85 L.35 .9 Z', 'm'], ['p', 'M.3 .85 L.6 -.3 L.8 .85 Z', 'd'], ['f', 'M-.05 -.85 L.35 .9 L.1 .9 Z', '#ffd27a']],
+    'void salts': [['p', 'M-.7 -.1 L-.2 -.5 L.2 -.2 L-.3 .2 Z', 'm'], ['p', 'M.15 .1 L.6 -.2 L.85 .3 L.4 .6 Z', 'd'], ['p', 'M-.4 .5 L-.1 .2 L.2 .7 L-.2 .95 Z', 'D'], ...dots([[.5, -.7], [-.7, .6]], .06, 'L', 'C')],
+    'salt pile': [['p', 'M-.95 .8 Q-.4 -.1 -.1 -.5 Q.2 -.2 .95 .8 Z', 'm'], ...dots([[-.3, .5], [.2, .4], [.05, .1], [.5, .65]], .06, '#bbb', 'C')],
+    "farengar's frost salt": [['p', 'M-.9 .2 Q-.8 .9 0 .9 Q.8 .9 .9 .2 Z', '#7a7a82'], ['p', 'M-.5 .2 L-.3 -.5 L-.1 .2 Z', 'm'], ['p', 'M-.15 .2 L.1 -.8 L.35 .2 Z', 'l'], ['p', 'M.3 .2 L.5 -.4 L.65 .2 Z', 'm']],
+    'fine-cut void salts': [['p', 'M0 -.95 L.6 -.3 L.45 .5 L0 .95 L-.45 .5 L-.6 -.3 Z', 'm'], ['f', 'M0 -.95 L.6 -.3 L0 0 L-.6 -.3 Z', 'L'], S('M0 0 L0 .95 M-.6 -.3 L-.45 .5 M.6 -.3 L.45 .5', 'D', 1.5)],
+    'moon sugar': [['p', 'M-.7 .1 L-.2 -.1 L-.2 .5 L-.7 .7 Z', 'm'], ['p', 'M-.2 -.1 L.35 .0 L.35 .6 L-.2 .5 Z', 'd'], ['p', 'M-.45 -.45 L.1 -.65 L.5 -.4 L-.05 -.2 Z', 'l'], ...dots([[.6, .8], [.7, .55], [-.8, .85]], .06, 'W', 'C')],
+    'powdered mammoth tusk': [['p', 'M-.95 .85 Q-.4 0 0 -.1 Q.4 0 .95 .85 Z', 'm'], ['p', 'M.1 -.2 Q.5 -.9 .95 -.85 Q.6 -.4 .35 -.05 Z', '#f4eed8']],
+    'bone meal': [['p', 'M-.95 .85 Q-.4 0 0 -.1 Q.4 0 .95 .85 Z', 'm'], ['p', 'M-.5 -.7 L.5 -.2 L.4 -.05 L-.6 -.55 Z', '#f4eed8'], ['c', -.6, -.75, .12, '#f4eed8'], ['c', -.7, -.5, .1, '#f4eed8'], ['c', .55, -.3, .12, '#f4eed8'], ['c', .48, -.1, .1, '#f4eed8']],
+    'vampire dust': [['p', 'M-.95 .85 Q-.4 .0 0 -.1 Q.4 0 .95 .85 Z', '#5a4a5e'], ['p', 'M-.2 -.1 L-.1 -.7 L0 -.1 Z', '#f0f0f0'], ['p', 'M.05 -.1 L.15 -.7 L.25 -.1 Z', '#f0f0f0'], ...dots([[-.5, .55], [.45, .6], [.1, .4]], .06, '#c0a0d0', 'C')],
+    'glow dust': [['E', 0, 0, .98, .98, 0, 'rgba(100,170,255,.22)'], ...[[0, 0, .5], [-.55, -.5, .28], [.55, .45, .3], [.5, -.55, .2], [-.5, .55, .22]].map(([x, y, s]) => ['p', `M${x} ${y - s} L${x + s * .25} ${y - s * .25} L${x + s} ${y} L${x + s * .25} ${y + s * .25} L${x} ${y + s} L${x - s * .25} ${y + s * .25} L${x - s} ${y} L${x - s * .25} ${y - s * .25} Z`, 'm'])],
+    "berit's ashes": [['p', 'M-.5 -.5 L.5 -.5 L.6 .3 Q.6 .95 0 .95 Q-.6 .95 -.6 .3 Z', '#6a5a50'], ['e', 0, -.5, .5, .15, 0, '#3a3a3a'], ['f', 'M-.4 -.55 Q-.2 -.9 0 -.6 Q.2 -.95 .4 -.55 Z', 'm'], S('M-.3 .1 L.3 .1', '#a08a6a', 2)],
+    'mudcrab chitin': [['p', 'M-.9 .3 Q-.85 -.8 0 -.85 Q.85 -.8 .9 .3 Q0 .95 -.9 .3 Z', 'm'], S('M0 -.8 L0 .7 M-.5 -.65 Q-.55 0 -.45 .5 M.5 -.65 Q.55 0 .45 .5', 'D', 2), ['e', -.3, -.45, .12, .08, -.5, 'L']],
+    'nordic barnacle': [...[[-.5, .4, .38], [.2, .5, .42], [.55, .15, .3], [-.1, -.1, .36], [-.55, -.2, .26]].flatMap(([x, y, s]) => [['p', `M${x - s} ${y + s * .6} L${x - s * .5} ${y - s} L${x + s * .5} ${y - s} L${x + s} ${y + s * .6} Z`, 'm'], ['f', `M${x - s * .35} ${y - s} L${x + s * .35} ${y - s} L${x} ${y - s * .5} Z`, 'D']])],
+    'slaughterfish scales': [...[[-.45, -.35], [.2, -.4], [-.15, 0], [.5, 0], [-.55, .35], [.1, .4]].map(([x, y]) => ['p', `M${x - .35} ${y - .2} Q${x} ${y + .6} ${x + .35} ${y - .2} Q${x} ${y - .4} ${x - .35} ${y - .2} Z`, 'm'])],
+    'rot scale': [['p', 'M-.7 -.5 Q0 -1.1 .7 -.5 Q.8 .5 0 1 Q-.8 .5 -.7 -.5 Z', 'm'], S('M0 -.8 L0 .8 M-.4 -.5 Q-.4 .2 -.1 .7 M.4 -.5 Q.4 .2 .1 .7', 'D', 1.5), ...dots([[-.3, -.2], [.25, .25], [.2, -.45]], .1, '#5a7a2a', 'C')],
+    'scalon fin': [['p', 'M-.9 .9 Q-.9 -.4 0 -.95 Q.9 -.4 .9 .9 Z', 'm'], S('M-.6 .9 Q-.5 0 -.1 -.7 M0 .9 L0 -.75 M.6 .9 Q.5 0 .1 -.7', 'D', 1.5), ['f', 'M-.9 .75 L.9 .75 L.9 .95 L-.9 .95 Z', 'D']],
+    'juvenile mudcrab': [S('M-.45 .15 L-.9 .4 M-.45 .35 L-.8 .75 M.45 .15 L.9 .4 M.45 .35 L.8 .75', 'D', 3), S('M-.4 -.1 Q-.95 -.2 -.8 -.7 M.4 -.1 Q.95 -.2 .8 -.7', 'm', 4), ['e', 0, .2, .55, .5, 0, 'm'], ['c', -.2, -.1, .08, '#111'], ['c', .2, -.1, .08, '#111']],
+    // ---- oils, saps and essences ----
+    'dwarven oil': [...bottle('m', '#8a6a3a'), ...ray(8, .22, .4, 'D', 2, .4, 0, .55), ['c', 0, .55, .22, 'D']],
+    'spriggan sap': [['p', 'M0 -.95 Q.8 .1 .55 .55 Q0 1.05 -.55 .55 Q-.8 .1 0 -.95 Z', 'm'], ['e', -.2, .1, .1, .22, .4, 'L'], ['p', 'M.2 .5 Q.5 .2 .7 .5 Q.45 .75 .2 .5 Z', GR]],
+    'ectoplasm': [...bottle('rgba(150,240,255,.8)', '#8a6a3a'), S('M0 .85 Q-.3 .5 0 .3 Q.3 .1 0 -.05', 'W', 2.5)],
+    'imp gall': [['e', 0, .2, .65, .7, 0, 'm'], ['p', 'M-.15 -.4 Q-.1 -.8 .1 -.95 Q.2 -.7 .15 -.4 Z', 'D'], ['e', -.25, .05, .12, .2, .5, 'L'], ...dots([[.25, .4], [-.15, .55]], .07, 'D', 'C')],
+    'daedra venin': [...bottle('m', '#2a1a1a'), ['c', 0, .5, .2, '#e8e0d0'], ['C', -.07, .47, .05, '#222'], ['C', .07, .47, .05, '#222'], S('M-.08 .62 L.08 .62', '#222', 2)],
+    'void essence': [...bottle('m', '#3a2a4a'), S('M-.35 .55 Q0 .15 .35 .55 Q0 .85 -.2 .6 Q0 .4 .15 .55', 'L', 2)],
+    'elytra ichor': [...bottle('m', '#8a6a3a'), ['p', 'M-.25 .5 Q-.3 .2 0 .15 Q.3 .2 .25 .5 Q.1 .85 0 .85 Q-.1 .85 -.25 .5 Z', 'D'], S('M0 .15 L0 .85', 'L', 1.5)],
+    'withering moon': [['E', 0, 0, .98, .98, 0, 'rgba(170,190,255,.2)'], ['p', 'M.2 -.9 Q-.9 -.5 -.7 .3 Q-.4 1 .5 .85 Q-.5 .6 -.45 -.1 Q-.4 -.6 .2 -.9 Z', 'm'], ...dots([[.5, -.4], [.7, .1]], .06, 'W', 'C')],
+    'congealed putrescence': [['p', 'M-.8 .5 Q-.9 -.4 -.2 -.5 Q.2 -.95 .6 -.4 Q1 .1 .6 .6 Q.5 1 .3 .6 Q.1 1.05 -.1 .6 Q-.5 .95 -.8 .5 Z', 'm'], ...dots([[-.3, -.1], [.3, .1], [0, .35]], .1, 'D', 'C'), ['C', -.45, -.25, .08, 'L']],
+    'sload soap': [['p', 'M-.8 -.1 Q-.8 -.5 -.4 -.5 L.4 -.5 Q.8 -.5 .8 -.1 L.8 .4 Q.8 .7 .4 .7 L-.4 .7 Q-.8 .7 -.8 .4 Z', 'm'], ...dots([[-.55, -.8], [-.2, -.9], [.4, -.85], [.7, -.65]], .13, 'rgba(255,255,255,.6)'), S('M-.5 0 L.5 0', 'L', 2)]
+  };
+
+  // names that are not in the table (other mods, renamed items) are sorted into a shape by keyword; first match wins
+  const KIND_RULES = [
+    [/nirn/, 'nirn'], [/heart/, 'heart'], [/\beye\b/, 'eye'], [/cotton/, 'cotton'], [/wheat|grain|rice/, 'grain'],
+    [/honey|comb|hive/, 'honeycomb'], [/pearl/, 'pearl'], [/egg/, 'egg'], [/wing|dartwing/, 'wing'], [/feather|quill/, 'feather'],
+    [/perch|betty|carp|fish|trout|longfin|spadetail|anthias|sunfish|pike|eel/, 'fish'], [/jelly|bladder/, 'jelly'],
+    [/cluster|moss|lichen|fiber|silk|tendril|vine|wrapping/, 'cluster'], [/root|bulb(?!.*root)|tuber/, 'root'],
+    [/stick|branch|wood|bark|twig|log/, 'branch'], [/garlic|onion/, 'bulb'], [/salt/, 'salt'],
+    [/dust|powder|meal|sugar|ash(es)?\b|sand|tusk/, 'dust'], [/\bpod\b|spore|husk/, 'pod'],
+    [/\btoe\b|finger/, 'toe'], [/flesh|meat|liver|steak/, 'meat'], [/\bfat\b|hide|\bear\b|tongue|skin|tail/, 'flesh'], [/chitin|shell|barnacle|crab|scale|\bfin\b|carapace/, 'shell'],
+    [/thorax|\bbee\b|larva|beetle|\bbug\b|moth|firefly|torchbug/, 'bug'],
+    [/oil|sap|ichor|venin|venom|essence|ectoplasm|gall|wax|ooze|ink|elixir|blood|soap|nectar/, 'vial'],
+    [/fruit|apple|ambrosia|comberry|plum|pear|melon/, 'fruit'], [/flower|petal|bloom|blossom|lavender|nightshade|deathbell/, 'flower'],
+    [/mushroom|\bcap\b|fung|tapinella|amanita|stool/, 'mushroom'], [/berry|berries|grape|roe|seed/, 'berry'],
+    [/claw|tooth|teeth|fang|horn|beak|thorn|antler/, 'claw'], [/\bore\b|crystal|ingot|stone|rock|chip/, 'mineral'],
+    [/leaf|leaves|grass|herb|stalk/, 'leaf']
+  ];
+  // how many passes a lump needs, relative to the toughest lump
+  const HARDNESS = {
+    flower: 0.34, leaf: 0.34, mushroom: 0.34, berry: 0.34, cotton: 0.34, grain: 0.34, fruit: 0.34, nirn: 0.34,
+    cluster: 0.34, dust: 0.34, pod: 0.34, wing: 0.34, feather: 0.34, vial: 0.34,
+    organic: 0.67, egg: 0.67, heart: 0.67, eye: 0.67, fish: 0.67, jelly: 0.67, flesh: 0.67, meat: 0.67, toe: 0.67, bug: 0.67, root: 0.67, bulb: 0.67,
+    claw: 1, mineral: 1, salt: 1, shell: 1, pearl: 1, branch: 0.85, honeycomb: 0.67
+  };
+
+  function hslToHex(h, s, l) {
+    const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+    const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+    return '#' + [f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, '0')).join('');
+  }
+
+  function lookupIngredient(rawName) {
+    const name = String(rawName).toLowerCase().replace(/[\u2019`]/g, "'").trim();
+    const known = INGR_MAP.get(name);
+    if (known) return { name: rawName, color: known.color, kind: known.kind, icon: ICONS[name] };
+    let h = 0;
+    for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const rule = KIND_RULES.find(([re]) => re.test(name));
+    return { name: rawName, color: hslToHex(h % 360, 0.45, 0.58), kind: rule ? rule[1] : 'organic' };
+  }
+
+  function drawIngredient(c, l, s, cx = C + l.x, cy = C + l.y) {
+    const r = l.r * s * 1.05;
+    // stable pseudo-random numbers per lump, so speckles do not flicker between frames
+    const rnd = (i) => { const v = Math.sin(i * 12.9898 + l.rot * 78.233) * 43758.5453; return v - Math.floor(v); };
+    c.save();
+    c.translate(cx, cy);
+    c.rotate(l.rot);
+    c.fillStyle = l.color; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2; c.lineJoin = 'round';
+    const fs = () => { c.fill(); c.stroke(); };
+    if (l.icon) { runIcon(c, r * 0.95, l.color, l.icon); c.restore(); return; }
+    switch (l.kind) {
+      case 'flower': {
+        for (let i = 0; i < 6; i++) {
+          c.save(); c.rotate((i / 6) * 6.283);
+          c.beginPath(); c.ellipse(0, -r * 0.58, r * 0.32, r * 0.52, 0, 0, 6.283); fs(); c.restore();
+        }
+        c.fillStyle = '#e8c84a'; c.beginPath(); c.arc(0, 0, r * 0.3, 0, 6.283); fs();
+        break;
+      }
+      case 'leaf': {
+        c.beginPath(); c.moveTo(0, -r * 1.1);
+        c.quadraticCurveTo(r * 1.0, -r * 0.2, 0, r * 1.1); c.quadraticCurveTo(-r * 1.0, -r * 0.2, 0, -r * 1.1);
+        fs();
+        c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 1.5;
+        c.beginPath(); c.moveTo(0, -r * 0.95); c.lineTo(0, r * 0.95); c.stroke();
+        break;
+      }
+      case 'mushroom': {
+        c.fillStyle = '#e6dcc4'; c.beginPath(); c.rect(-r * 0.24, -r * 0.1, r * 0.48, r * 1.0); fs();
+        c.fillStyle = l.color; c.beginPath(); c.ellipse(0, -r * 0.05, r * 1.0, r * 0.72, 0, Math.PI, 0); c.closePath(); fs();
+        c.fillStyle = 'rgba(255,255,255,.55)';
+        for (const [x, y] of [[-0.45, -0.3], [0.1, -0.5], [0.45, -0.2]]) { c.beginPath(); c.arc(x * r, y * r, r * 0.1, 0, 6.283); c.fill(); }
+        break;
+      }
+      case 'berry': {
+        for (const [x, y] of [[-0.48, 0.32], [0.48, 0.32], [0, -0.42]]) {
+          c.beginPath(); c.arc(x * r, y * r, r * 0.52, 0, 6.283); fs();
+          c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(x * r - r * 0.15, y * r - r * 0.15, r * 0.14, 0, 6.283); c.fill();
+          c.fillStyle = l.color;
+        }
+        break;
+      }
+      case 'egg': {
+        c.beginPath(); c.ellipse(0, 0, r * 0.74, r * 0.98, 0, 0, 6.283); fs();
+        c.fillStyle = 'rgba(0,0,0,.22)';
+        for (const [x, y] of [[-0.25, -0.3], [0.3, 0.1], [-0.1, 0.45], [0.2, -0.5]]) { c.beginPath(); c.arc(x * r, y * r, r * 0.08, 0, 6.283); c.fill(); }
+        c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(-r * 0.28, -r * 0.35, r * 0.12, r * 0.2, 0.5, 0, 6.283); c.fill();
+        break;
+      }
+      case 'claw': {
+        c.beginPath(); c.moveTo(-r * 0.55, r * 0.95);
+        c.quadraticCurveTo(-r * 0.8, -r * 0.2, r * 0.6, -r * 1.05); c.quadraticCurveTo(r * 0.2, 0.1 * r, r * 0.55, r * 0.95);
+        c.closePath(); fs();
+        c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-r * 0.3, r * 0.5); c.quadraticCurveTo(-r * 0.2, -r * 0.2, r * 0.3, -r * 0.7); c.stroke();
+        break;
+      }
+      case 'mineral': {
+        const pts = [[0, -1], [0.85, -0.45], [0.7, 0.7], [-0.1, 1], [-0.85, 0.5], [-0.8, -0.5]];
+        c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * r, y * r) : c.moveTo(x * r, y * r))); c.closePath(); fs();
+        c.fillStyle = 'rgba(255,255,255,.28)';
+        c.beginPath(); c.moveTo(0, -r); c.lineTo(0.85 * r, -0.45 * r); c.lineTo(0, 0); c.closePath(); c.fill();
+        c.fillStyle = 'rgba(0,0,0,.2)';
+        c.beginPath(); c.moveTo(-0.1 * r, r); c.lineTo(0.7 * r, 0.7 * r); c.lineTo(0, 0); c.closePath(); c.fill();
+        break;
+      }
+      case 'heart': {
+        c.beginPath(); c.moveTo(0, r * 0.95);
+        c.bezierCurveTo(-r * 1.35, r * 0.15, -r * 0.95, -r * 0.95, -r * 0.05, -r * 0.4);
+        c.bezierCurveTo(r * 0.95, -r * 0.95, r * 1.35, r * 0.15, 0, r * 0.95);
+        c.closePath(); fs();
+        c.fillStyle = 'rgba(0,0,0,.3)';
+        for (const x of [-0.3, 0.22]) { c.beginPath(); c.ellipse(x * r, -r * 0.55, r * 0.14, r * 0.3, x * 0.8, 0, 6.283); c.fill(); }
+        c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.ellipse(-r * 0.5, -r * 0.05, r * 0.15, r * 0.3, 0.6, 0, 6.283); c.fill();
+        break;
+      }
+      case 'eye': {
+        c.fillStyle = '#ece3d2'; c.beginPath(); c.arc(0, 0, r * 0.95, 0, 6.283); fs();
+        c.strokeStyle = 'rgba(190,60,60,.6)'; c.lineWidth = 1;
+        for (let i = 0; i < 5; i++) {
+          const a = 0.6 + i * 1.25;
+          c.beginPath(); c.moveTo(Math.cos(a) * r * 0.94, Math.sin(a) * r * 0.94); c.lineTo(Math.cos(a + 0.2) * r * 0.62, Math.sin(a + 0.2) * r * 0.62); c.stroke();
+        }
+        c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2;
+        c.fillStyle = l.color; c.beginPath(); c.arc(0, 0, r * 0.52, 0, 6.283); fs();
+        c.fillStyle = '#111'; c.beginPath(); c.ellipse(0, 0, r * 0.13, r * 0.4, 0, 0, 6.283); c.fill();
+        c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(-r * 0.2, -r * 0.2, r * 0.1, 0, 6.283); c.fill();
+        break;
+      }
+      case 'feather': {
+        c.beginPath(); c.moveTo(0, r * 1.1);
+        c.bezierCurveTo(-r * 1.05, r * 0.3, -r * 0.9, -r * 0.8, 0, -r * 1.15);
+        c.bezierCurveTo(r * 0.9, -r * 0.8, r * 1.05, r * 0.3, 0, r * 1.1); c.closePath(); fs();
+        c.strokeStyle = 'rgba(0,0,0,.32)'; c.lineWidth = 1;
+        for (let i = -3; i <= 3; i++) {
+          const y = i * r * 0.28, w = 0.78 - Math.abs(i) * 0.1;
+          c.beginPath(); c.moveTo(0, y + r * 0.15); c.lineTo(-r * w, y - r * 0.12); c.moveTo(0, y + r * 0.15); c.lineTo(r * w, y - r * 0.12); c.stroke();
+        }
+        c.strokeStyle = '#efe6d0'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, r * 1.3); c.lineTo(0, -r * 1.0); c.stroke();
+        break;
+      }
+      case 'wing': {
+        for (const sx of [-1, 1]) {
+          c.save(); c.scale(sx, 1);
+          c.beginPath(); c.moveTo(r * 0.08, 0);
+          c.bezierCurveTo(r * 0.3, -r * 1.2, r * 1.35, -r * 1.1, r * 1.1, -r * 0.1); c.bezierCurveTo(r * 0.9, r * 0.2, r * 0.3, r * 0.1, r * 0.08, 0); fs();
+          c.beginPath(); c.moveTo(r * 0.08, r * 0.05);
+          c.bezierCurveTo(r * 0.9, r * 0.1, r * 1.0, r * 0.95, r * 0.5, r * 1.0); c.bezierCurveTo(r * 0.2, r * 0.95, r * 0.08, r * 0.5, r * 0.08, r * 0.05); fs();
+          c.fillStyle = 'rgba(255,255,255,.45)'; c.beginPath(); c.arc(r * 0.75, -r * 0.5, r * 0.14, 0, 6.283); c.fill();
+          c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.arc(r * 0.45, -r * 0.3, r * 0.1, 0, 6.283); c.fill();
+          c.fillStyle = l.color;
+          c.restore();
+        }
+        c.fillStyle = '#2a2420'; c.beginPath(); c.ellipse(0, r * 0.05, r * 0.1, r * 0.5, 0, 0, 6.283); fs();
+        break;
+      }
+      case 'fish': {
+        c.beginPath(); c.moveTo(r * 0.6, 0); c.lineTo(r * 1.25, -r * 0.5); c.lineTo(r * 1.25, r * 0.5); c.closePath(); fs();
+        c.beginPath(); c.moveTo(-r * 0.3, -r * 0.35); c.quadraticCurveTo(0, -r * 0.95, r * 0.35, -r * 0.35); c.closePath(); fs();
+        c.beginPath(); c.ellipse(-r * 0.15, 0, r * 0.9, r * 0.46, 0, 0, 6.283); fs();
+        c.fillStyle = 'rgba(255,255,255,.32)'; c.beginPath(); c.ellipse(-r * 0.15, r * 0.18, r * 0.78, r * 0.2, 0, 0, 6.283); c.fill();
+        c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 1.5; c.beginPath(); c.arc(-r * 0.35, 0, r * 0.38, -1.0, 1.0); c.stroke();
+        c.fillStyle = '#111'; c.beginPath(); c.arc(-r * 0.65, -r * 0.1, r * 0.08, 0, 6.283); c.fill();
+        break;
+      }
+      case 'jelly': {
+        c.globalAlpha = 0.92;
+        c.beginPath(); c.moveTo(-r * 0.95, r * 0.55);
+        c.bezierCurveTo(-r * 1.1, -r * 1.0, r * 1.1, -r * 1.0, r * 0.95, r * 0.55);
+        c.quadraticCurveTo(0, r * 1.05, -r * 0.95, r * 0.55); c.closePath(); fs();
+        c.globalAlpha = 1;
+        c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.ellipse(-r * 0.35, -r * 0.3, r * 0.22, r * 0.3, 0.6, 0, 6.283); c.fill();
+        c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.arc(r * 0.3, r * 0.15, r * 0.1, 0, 6.283); c.arc(r * 0.05, r * 0.4, r * 0.07, 0, 6.283); c.fill();
+        break;
+      }
+      case 'root': {
+        const stroke = (w, col) => {
+          c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round';
+          c.beginPath(); c.moveTo(-r * 0.3, -r * 0.9); c.bezierCurveTo(r * 0.55, -r * 0.4, -r * 0.55, r * 0.1, r * 0.1, r * 1.0); c.stroke();
+        };
+        c.lineCap = 'round';
+        c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2;
+        for (const [x1, y1, x2, y2] of [[0.0, -0.35, -0.7, -0.5], [0.05, 0.25, 0.7, 0.2], [-0.05, 0.6, -0.55, 0.8], [0.12, 0.95, 0.4, 1.15]]) {
+          c.beginPath(); c.moveTo(x1 * r, y1 * r); c.lineTo(x2 * r, y2 * r); c.stroke();
+        }
+        stroke(r * 0.62 + 4, 'rgba(0,0,0,.55)'); stroke(r * 0.62, l.color); stroke(r * 0.14, 'rgba(255,255,255,.28)');
+        c.fillStyle = '#6aa04a'; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2;
+        c.beginPath(); c.ellipse(-r * 0.45, -r * 1.0, r * 0.3, r * 0.14, -0.5, 0, 6.283); fs();
+        c.beginPath(); c.ellipse(r * 0.0, -r * 1.08, r * 0.3, r * 0.14, 0.4, 0, 6.283); fs();
+        break;
+      }
+      case 'branch': {
+        const path = () => {
+          c.beginPath(); c.moveTo(-r * 0.25, r * 1.05); c.lineTo(r * 0.1, r * 0.2); c.lineTo(-r * 0.15, -r * 0.4); c.lineTo(r * 0.25, -r * 1.05);
+          c.moveTo(r * 0.1, r * 0.2); c.lineTo(r * 0.85, -r * 0.1); c.moveTo(-r * 0.15, -r * 0.4); c.lineTo(-r * 0.8, -r * 0.8);
+        };
+        c.lineCap = 'round'; c.lineJoin = 'round';
+        path(); c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = r * 0.34 + 3.5; c.stroke();
+        path(); c.strokeStyle = l.color; c.lineWidth = r * 0.34; c.stroke();
+        path(); c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = r * 0.08; c.stroke();
+        c.fillStyle = 'rgba(0,0,0,.35)';
+        for (const [x, y] of [[0.02, 0.55], [-0.02, -0.1], [0.05, -0.7]]) { c.beginPath(); c.ellipse(x * r, y * r, r * 0.1, r * 0.04, 0.5, 0, 6.283); c.fill(); }
+        break;
+      }
+      case 'salt': {
+        const shard = (x, y, w, h, rot) => {
+          c.save(); c.translate(x * r, y * r); c.rotate(rot);
+          c.beginPath(); c.moveTo(0, -h * r); c.lineTo(w * r, -h * r * 0.4); c.lineTo(w * r * 0.8, h * r * 0.8); c.lineTo(-w * r * 0.8, h * r * 0.8); c.lineTo(-w * r, -h * r * 0.4); c.closePath(); fs();
+          c.fillStyle = 'rgba(255,255,255,.4)'; c.beginPath(); c.moveTo(0, -h * r); c.lineTo(w * r, -h * r * 0.4); c.lineTo(0, h * r * 0.1); c.closePath(); c.fill();
+          c.fillStyle = l.color; c.restore();
+        };
+        shard(-0.5, 0.2, 0.3, 0.65, -0.4); shard(0.52, 0.25, 0.28, 0.55, 0.45); shard(0, -0.05, 0.36, 0.9, 0);
+        break;
+      }
+      case 'dust': {
+        c.beginPath(); c.moveTo(-r * 1.1, r * 0.75);
+        c.bezierCurveTo(-r * 0.8, -r * 0.2, -r * 0.35, -r * 0.9, 0, -r * 0.9); c.bezierCurveTo(r * 0.35, -r * 0.9, r * 0.8, -r * 0.2, r * 1.1, r * 0.75);
+        c.closePath(); fs();
+        for (let i = 0; i < 16; i++) {
+          const x = (rnd(i) * 2 - 1) * r * 0.7, y = -r * 0.2 + rnd(i + 40) * r * 0.8;
+          c.fillStyle = i % 2 ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.22)';
+          c.beginPath(); c.arc(x, y, r * (0.04 + rnd(i + 80) * 0.05), 0, 6.283); c.fill();
+        }
+        break;
+      }
+      case 'bulb': {
+        c.beginPath(); c.moveTo(0, -r * 1.15);
+        c.bezierCurveTo(r * 0.2, -r * 0.7, r * 1.1, -r * 0.4, r * 0.9, r * 0.35); c.bezierCurveTo(r * 0.7, r * 0.95, -r * 0.7, r * 0.95, -r * 0.9, r * 0.35);
+        c.bezierCurveTo(-r * 1.1, -r * 0.4, -r * 0.2, -r * 0.7, 0, -r * 1.15); c.closePath(); fs();
+        c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 1.5;
+        for (const x of [-0.45, 0, 0.45]) { c.beginPath(); c.moveTo(0, -r * 0.8); c.quadraticCurveTo(x * r * 2.2, 0, x * r * 1.1, r * 0.85); c.stroke(); }
+        c.strokeStyle = '#b8a07a'; c.lineWidth = 1.5;
+        for (const x of [-0.25, 0, 0.25]) { c.beginPath(); c.moveTo(x * r, r * 0.9); c.lineTo(x * r * 1.6, r * 1.25); c.stroke(); }
+        break;
+      }
+      case 'pod': {
+        c.beginPath(); c.ellipse(0, r * 0.15, r * 0.58, r * 0.95, 0, 0, 6.283); fs();
+        c.strokeStyle = 'rgba(0,0,0,.38)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, -r * 0.8); c.quadraticCurveTo(r * 0.28, r * 0.1, 0, r * 1.05); c.stroke();
+        c.strokeStyle = '#cdb87e'; c.lineWidth = 2;
+        for (const x of [-0.3, 0, 0.3]) { c.beginPath(); c.moveTo(0, -r * 0.8); c.lineTo(x * r, -r * 1.2); c.stroke(); }
+        c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.ellipse(-r * 0.27, -r * 0.1, r * 0.1, r * 0.35, 0, 0, 6.283); c.fill();
+        break;
+      }
+      case 'cluster': {
+        const ends = [[-0.75, -0.7], [-0.4, -0.95], [0.0, -0.8], [0.4, -0.95], [0.75, -0.65]];
+        const tendril = (x, y) => { c.beginPath(); c.moveTo(0, r * 0.95); c.bezierCurveTo(x * r * 0.3, r * 0.2, x * r * 1.5, y * r * 0.2, x * r, y * r); c.stroke(); };
+        c.lineCap = 'round';
+        c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 5.5; for (const [x, y] of ends) tendril(x, y);
+        c.strokeStyle = l.color; c.lineWidth = 3; for (const [x, y] of ends) tendril(x, y);
+        c.fillStyle = l.color; for (const [x, y] of ends) { c.beginPath(); c.arc(x * r, y * r, r * 0.14, 0, 6.283); fs(); }
+        c.beginPath(); c.arc(0, r * 0.9, r * 0.22, 0, 6.283); fs();
+        break;
+      }
+      case 'honeycomb': {
+        for (const [x, y] of [[-0.48, -0.4], [0.48, -0.4], [0, 0.43]]) {
+          c.beginPath();
+          for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + 0.5236; i ? c.lineTo(x * r + Math.cos(a) * r * 0.56, y * r + Math.sin(a) * r * 0.56) : c.moveTo(x * r + Math.cos(a) * r * 0.56, y * r + Math.sin(a) * r * 0.56); }
+          c.closePath(); fs();
+          c.fillStyle = 'rgba(110,55,0,.4)'; c.beginPath(); c.arc(x * r, y * r, r * 0.26, 0, 6.283); c.fill(); c.fillStyle = l.color;
+        }
+        break;
+      }
+      case 'pearl': {
+        const g = c.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r * 0.95);
+        g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#cfc8d0');
+        c.fillStyle = g; c.beginPath(); c.arc(0, 0, r * 0.85, 0, 6.283); fs();
+        c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(-r * 0.3, -r * 0.3, r * 0.14, 0, 6.283); c.fill();
+        break;
+      }
+      case 'flesh': {
+        c.beginPath(); c.moveTo(-r * 0.9, -r * 0.3);
+        c.bezierCurveTo(-r * 0.8, -r * 0.95, r * 0.3, -r * 1.0, r * 0.85, -r * 0.5); c.bezierCurveTo(r * 1.1, r * 0.2, r * 0.7, r * 0.9, -r * 0.1, r * 0.85);
+        c.bezierCurveTo(-r * 0.9, r * 0.8, -r * 1.1, r * 0.2, -r * 0.9, -r * 0.3); c.closePath(); fs();
+        c.strokeStyle = 'rgba(255,255,255,.38)'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(-r * 0.55, -r * 0.35); c.quadraticCurveTo(0, -r * 0.1, r * 0.5, -r * 0.4); c.stroke();
+        c.beginPath(); c.moveTo(-r * 0.6, r * 0.25); c.quadraticCurveTo(0, r * 0.5, r * 0.5, r * 0.15); c.stroke();
+        c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(r * 0.35, r * 0.5, r * 0.4, r * 0.2, -0.3, 0, 6.283); c.fill();
+        break;
+      }
+      case 'toe': {
+        c.beginPath(); c.moveTo(-r * 0.5, r * 1.0);
+        c.bezierCurveTo(-r * 0.75, r * 0.2, -r * 0.8, -r * 0.8, -r * 0.1, -r * 1.0); c.bezierCurveTo(r * 0.7, -r * 1.05, r * 0.85, -r * 0.1, r * 0.55, r * 1.0);
+        c.closePath(); fs();
+        c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 1.5;
+        for (const y of [0.05, 0.3]) { c.beginPath(); c.moveTo(-r * 0.55, y * r); c.quadraticCurveTo(0, (y + 0.18) * r, r * 0.62, y * r); c.stroke(); }
+        c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2;
+        c.fillStyle = '#e6d9b4'; c.beginPath(); c.ellipse(r * 0.02, -r * 0.6, r * 0.4, r * 0.3, 0.1, 0, 6.283); fs();
+        c.fillStyle = 'rgba(255,255,255,.4)'; c.beginPath(); c.ellipse(-r * 0.12, -r * 0.68, r * 0.12, r * 0.07, 0.1, 0, 6.283); c.fill();
+        c.fillStyle = '#9a3a3a'; c.beginPath(); c.ellipse(0, r * 0.98, r * 0.52, r * 0.15, 0, 0, 6.283); fs();
+        c.fillStyle = '#efe6d0'; c.beginPath(); c.arc(0, r * 0.98, r * 0.12, 0, 6.283); c.fill();
+        c.fillStyle = 'rgba(255,255,255,.22)'; c.beginPath(); c.ellipse(-r * 0.4, -r * 0.1, r * 0.1, r * 0.32, 0.1, 0, 6.283); c.fill();
+        break;
+      }
+      case 'meat': {
+        c.save(); c.translate(r * 0.55, -r * 0.7); c.rotate(0.7);
+        c.fillStyle = '#efe6d0'; c.beginPath(); c.rect(-r * 0.13, -r * 0.45, r * 0.26, r * 0.8); fs();
+        c.beginPath(); c.arc(-r * 0.15, -r * 0.5, r * 0.17, 0, 6.283); fs(); c.beginPath(); c.arc(r * 0.15, -r * 0.5, r * 0.17, 0, 6.283); fs();
+        c.restore();
+        c.fillStyle = l.color;
+        c.beginPath(); c.moveTo(-r * 0.95, -r * 0.1);
+        c.bezierCurveTo(-r * 0.95, -r * 0.8, -r * 0.2, -r * 0.95, r * 0.35, -r * 0.7); c.bezierCurveTo(r * 1.0, -r * 0.5, r * 1.15, r * 0.3, r * 0.65, r * 0.75);
+        c.bezierCurveTo(r * 0.2, r * 1.0, -r * 0.6, r * 0.95, -r * 0.9, r * 0.5); c.bezierCurveTo(-r * 1.1, r * 0.3, -r * 1.0, r * 0.1, -r * 0.95, -r * 0.1);
+        c.closePath(); fs();
+        c.strokeStyle = 'rgba(255,235,220,.55)'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(-r * 0.6, -r * 0.35); c.quadraticCurveTo(-r * 0.1, -r * 0.1, r * 0.4, -r * 0.4); c.stroke();
+        c.beginPath(); c.moveTo(-r * 0.7, r * 0.3); c.quadraticCurveTo(-r * 0.1, r * 0.55, r * 0.5, r * 0.2); c.stroke();
+        c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(r * 0.3, r * 0.6, r * 0.4, r * 0.18, -0.3, 0, 6.283); c.fill();
+        c.fillStyle = 'rgba(255,255,255,.28)'; c.beginPath(); c.ellipse(-r * 0.45, -r * 0.5, r * 0.18, r * 0.1, -0.5, 0, 6.283); c.fill();
+        break;
+      }
+      case 'shell': {
+        c.beginPath(); c.moveTo(-r * 0.3, r * 0.95); c.lineTo(-r * 0.12, r * 0.7);
+        c.arc(0, r * 0.7, r * 1.5, -Math.PI / 2 - 1.0, -Math.PI / 2 + 1.0);
+        c.lineTo(r * 0.12, r * 0.7); c.lineTo(r * 0.3, r * 0.95); c.closePath(); fs();
+        c.strokeStyle = 'rgba(0,0,0,.32)'; c.lineWidth = 1.5;
+        for (let k = -4; k <= 4; k++) {
+          const a = -Math.PI / 2 + k * 0.23;
+          c.beginPath(); c.moveTo(Math.cos(a) * r * 0.25, r * 0.7 + Math.sin(a) * r * 0.25); c.lineTo(Math.cos(a) * r * 1.45, r * 0.7 + Math.sin(a) * r * 1.45); c.stroke();
+        }
+        c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.arc(0, r * 0.7, r * 0.7, -Math.PI / 2 - 1.0, -Math.PI / 2 + 1.0); c.lineTo(0, r * 0.7); c.closePath(); c.fill();
+        break;
+      }
+      case 'bug': {
+        c.strokeStyle = 'rgba(0,0,0,.65)'; c.lineWidth = 1.6; c.lineCap = 'round';
+        for (const dy of [-0.25, 0.1, 0.45]) {
+          c.beginPath(); c.moveTo(-r * 0.35, dy * r); c.lineTo(-r * 0.95, (dy + 0.35) * r); c.moveTo(r * 0.35, dy * r); c.lineTo(r * 0.95, (dy + 0.35) * r); c.stroke();
+        }
+        c.beginPath(); c.moveTo(-r * 0.1, -r * 0.85); c.lineTo(-r * 0.4, -r * 1.2); c.moveTo(r * 0.1, -r * 0.85); c.lineTo(r * 0.4, -r * 1.2); c.stroke();
+        c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2;
+        c.fillStyle = l.color; c.beginPath(); c.ellipse(0, r * 0.5, r * 0.5, r * 0.6, 0, 0, 6.283); fs();
+        c.fillStyle = 'rgba(255,255,210,.55)'; c.beginPath(); c.ellipse(0, r * 0.6, r * 0.28, r * 0.34, 0, 0, 6.283); c.fill();
+        c.fillStyle = '#3a3228'; c.beginPath(); c.ellipse(0, -r * 0.2, r * 0.4, r * 0.38, 0, 0, 6.283); fs();
+        c.beginPath(); c.arc(0, -r * 0.7, r * 0.22, 0, 6.283); fs();
+        break;
+      }
+      case 'vial': {
+        c.fillStyle = 'rgba(200,230,240,.4)'; c.beginPath(); c.rect(-r * 0.2, -r * 0.95, r * 0.4, r * 0.8); fs();
+        c.fillStyle = l.color; c.beginPath(); c.arc(0, r * 0.3, r * 0.68, 0, 6.283); fs();
+        c.fillStyle = '#8a6a3a'; c.beginPath(); c.rect(-r * 0.27, -r * 1.2, r * 0.54, r * 0.3); fs();
+        c.fillStyle = 'rgba(255,255,255,.45)'; c.beginPath(); c.ellipse(-r * 0.3, r * 0.15, r * 0.12, r * 0.25, 0.4, 0, 6.283); c.fill();
+        break;
+      }
+      case 'cotton': {
+        c.strokeStyle = '#6a7a3a'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, r * 1.15); c.lineTo(0, r * 0.1); c.stroke();
+        c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = 1.5;
+        for (const [x, y] of [[-0.5, 0.05], [0.5, 0.05], [-0.28, -0.55], [0.28, -0.55], [0, -0.1]]) { c.beginPath(); c.arc(x * r, y * r, r * 0.46, 0, 6.283); fs(); }
+        break;
+      }
+      case 'grain': {
+        c.strokeStyle = '#a89448'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, r * 1.15); c.lineTo(0, -r * 0.8); c.stroke();
+        c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 1.2;
+        for (let i = 0; i < 4; i++) {
+          for (const sx of [-1, 1]) {
+            c.save(); c.translate(0, -r * 0.6 + i * r * 0.42); c.rotate(sx * 0.55);
+            c.beginPath(); c.ellipse(0, -r * 0.26, r * 0.15, r * 0.34, 0, 0, 6.283); fs(); c.restore();
+          }
+        }
+        c.beginPath(); c.ellipse(0, -r * 1.0, r * 0.15, r * 0.3, 0, 0, 6.283); fs();
+        break;
+      }
+      case 'fruit': {
+        c.beginPath(); c.arc(0, r * 0.15, r * 0.82, 0, 6.283); fs();
+        c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(-r * 0.35, -r * 0.05, r * 0.14, r * 0.28, 0.5, 0, 6.283); c.fill();
+        c.strokeStyle = '#5a3a1a'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -r * 0.6); c.lineTo(r * 0.1, -r * 1.05); c.stroke();
+        c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2;
+        c.fillStyle = '#6aa040'; c.beginPath(); c.ellipse(r * 0.45, -r * 0.85, r * 0.32, r * 0.15, -0.5, 0, 6.283); fs();
+        break;
+      }
+      case 'nirn': {
+        const g = c.createRadialGradient(0, 0, 0, 0, 0, r * 1.35);
+        g.addColorStop(0, l.color + '99'); g.addColorStop(1, l.color + '00');
+        c.fillStyle = g; c.beginPath(); c.arc(0, 0, r * 1.35, 0, 6.283); c.fill();
+        c.strokeStyle = '#4a7a4a'; c.lineWidth = 2;
+        for (const [x, y] of [[-0.55, -0.2], [0.55, -0.2], [0, -0.65]]) { c.beginPath(); c.moveTo(0, r * 0.95); c.quadraticCurveTo(x * r * 0.4, y * r * 0.9, x * r, y * r); c.stroke(); }
+        c.strokeStyle = 'rgba(0,0,0,.55)';
+        c.fillStyle = l.color;
+        for (const [x, y, rot] of [[-0.55, -0.2, -0.9], [0.55, -0.2, 0.9], [0, -0.65, 0]]) {
+          c.beginPath(); c.ellipse(x * r, y * r, r * 0.3, r * 0.5, rot, 0, 6.283); fs();
+        }
+        c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(0, -r * 0.65, r * 0.12, 0, 6.283); c.fill();
+        break;
+      }
+      default: {
+        const n = l.shape.length;
+        c.beginPath();
+        for (let i = 0; i <= n; i++) {
+          const a = (i % n) / n * 6.283, rr = r * l.shape[i % n];
+          i ? c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : c.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        c.closePath(); fs();
+        c.fillStyle = 'rgba(255,255,255,.22)'; c.beginPath(); c.arc(-r * 0.3, -r * 0.3, r * 0.28, 0, 6.283); c.fill();
+      }
+    }
+    c.restore();
+  }
+
+  function buildLegend(groups, named) {
+    const box = $('ingList');
+    box.innerHTML = '';
+    if (!named) { box.parentElement.classList.add('off'); return; }
+    box.parentElement.classList.remove('off');
+    for (const g of groups) {
+      const row = document.createElement('div');
+      row.className = 'ing';
+      const sw = document.createElement('canvas');
+      sw.className = 'sw'; sw.width = 52; sw.height = 52;
+      drawIngredient(sw.getContext('2d'), { color: g.color, kind: g.kind, icon: g.icon, r: 20, rot: 0, shape: [1, 1, 1, 1, 1, 1, 1, 1, 1] }, 1, 26, 26);
+      const nm = document.createElement('span');
+      nm.textContent = g.name;
+      row.appendChild(sw); row.appendChild(nm);
+      box.appendChild(row);
+    }
+  }
+
+  function makeLumps() {
+    const out = [];
+    const n = Math.round(cfg.lumps);
+    const maxHp = Math.max(1, Math.ceil(cfg.maxPasses));
+    const names = Array.isArray(cfg.ingredientNames) ? cfg.ingredientNames.filter(Boolean).slice(0, 4) : [];
+    const named = names.length > 0;
+    const groups = named
+      ? names.map(lookupIngredient)
+      : Array.from({ length: Math.max(1, Math.min(4, cfg.ingredients)) }, (_, i) => ({ name: '', color: COLORS[i], kind: 'organic' }));
+    buildLegend(groups, named);
+    for (let tries = 0; out.length < n && tries < 5000; tries++) {
+      const r = 13 + Math.random() * 6;
+      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * (BOWL - 34 - r);
+      const x = Math.cos(a) * d, y = Math.sin(a) * d;
+      if (out.every((l) => Math.hypot(l.x - x, l.y - y) > l.r + r + 6)) {
+        const g = groups[out.length % groups.length];
+        // real ingredients: soft ones (flowers, berries) crumble fast, hard ones (salts, claws, chitin) take several passes
+        const hp = named
+          ? Math.max(1, Math.round(cfg.maxPasses * (HARDNESS[g.kind] || 0.67))) + ((HARDNESS[g.kind] || 0.67) > 0.5 && Math.random() < 0.3 ? 1 : 0)
+          : 1 + Math.floor(Math.random() * maxHp);
+        out.push({
+          x, y, r, hp, hp0: hp, color: g.color, kind: g.kind, icon: g.icon, name: g.name,
+          shape: Array.from({ length: 9 }, () => 0.82 + Math.random() * 0.3), rot: Math.random() * 6.28
+        });
+      }
+    }
+    return out;
+  }
+
+  function progress() {
+    let done = 0;
+    for (const l of lumps) done += l.hp0 - Math.max(0, l.hp);
+    return done / totalHp;
+  }
+
+  function score() {
+    return Math.max(0, progress() - (cfg.rimHazard ? cfg.rimPenalty * rimHits : 0));
+  }
+
+  function dust(l, amount) {
+    const count = Math.max(1, Math.round(amount * 2.2));
+    pctx.fillStyle = l.color;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * 6.283, d = Math.random() * (l.r + 10);
+      pctx.globalAlpha = 0.25 + Math.random() * 0.3;
+      pctx.beginPath();
+      pctx.arc(C + l.x + Math.cos(a) * d, C + l.y + Math.sin(a) * d, 1 + Math.random() * 2, 0, 6.283);
+      pctx.fill();
+    }
+    pctx.globalAlpha = 1;
+  }
+
+  function pile(l) {
+    const g = pctx.createRadialGradient(C + l.x, C + l.y, 0, C + l.x, C + l.y, l.r + 14);
+    g.addColorStop(0, l.color + 'cc'); g.addColorStop(1, l.color + '00');
+    pctx.fillStyle = g;
+    pctx.beginPath(); pctx.arc(C + l.x, C + l.y, l.r + 14, 0, 6.283); pctx.fill();
+  }
+
+  function clampToBowl(p) {
+    const lim = BOWL - 6 - cfg.pestleR, d = Math.hypot(p.x, p.y);
+    if (d > lim) { p.x *= lim / d; p.y *= lim / d; }
+  }
+
+  function update(dt) {
+    // rim hazard: the cursor shoved past the rim while still near the bowl
+    if (cfg.rimHazard) {
+      rimCd = Math.max(0, rimCd - dt);
+      rimFlash = Math.max(0, rimFlash - dt * 3);
+      const lim = BOWL - 6 - cfg.pestleR, td = Math.hypot(target.x, target.y);
+      if (phase === 'play' && rimCd <= 0 && td > lim + 8 && td < lim + 70) {
+        rimHits++; rimCd = 0.5; rimFlash = 1;
+        $('cv').classList.add('shake');
+        setTimeout(() => $('cv').classList.remove('shake'), 90);
+      }
+    }
+
+    // pressure: holding the button grinds harder but heats the mixture
+    if (cfg.pressure) {
+      if (lockT > 0) {
+        lockT -= dt; pressing = false;
+        heat = Math.max(0, heat - cfg.heatDown * dt);
+      } else if (mouseDown && phase === 'play') {
+        pressing = true;
+        heat = Math.min(1, heat + cfg.heatUp * dt);
+        if (heat >= 1) { lockT = cfg.lockout; pressing = false; }
+      } else {
+        pressing = false;
+        heat = Math.max(0, heat - cfg.heatDown * dt);
+      }
+    }
+
+    const ox = pest.x, oy = pest.y;
+    pest.x += (target.x - pest.x) * Math.min(1, dt * 16);
+    pest.y += (target.y - pest.y) * Math.min(1, dt * 16);
+    clampToBowl(pest);
+    const mx = pest.x - ox, my = pest.y - oy, moved = Math.hypot(mx, my);
+    let eff = 0;
+    if (moved > 0.05) {
+      const rl = Math.hypot(pest.x, pest.y) || 1, rx = pest.x / rl, ry = pest.y / rl;
+      const tang = Math.abs(-ry * mx + rx * my) / moved;          // 1 = moving around the bowl, 0 = straight in or out
+      eff = 1 - cfg.circleBias * (1 - tang);
+      const power = Math.min(moved, cfg.speedCap * dt) * eff * (pressing ? cfg.pressureMult : 1);     // pixels of useful grinding this frame
+      let hit = false;
+      for (const l of lumps) {
+        if (l.hp <= 0) continue;
+        if (Math.hypot(l.x - pest.x, l.y - pest.y) < cfg.pestleR + l.r) {
+          const dmg = power / cfg.passPx;
+          l.hp -= dmg; hit = true;
+          dust(l, power);
+          if (l.hp <= 0) pile(l);
+        }
+      }
+      glow = hit ? Math.min(1, glow + dt * 8) : Math.max(0, glow - dt * 4);
+      angle += moved * 0.02;
+    } else {
+      glow = Math.max(0, glow - dt * 4);
+    }
+    tech += (Math.min(1, eff) - tech) * Math.min(1, dt * 6);
+  }
+
+  function drawBlob(l) {
+    const s = 0.4 + 0.6 * Math.max(0, l.hp) / l.hp0;
+    drawIngredient(ctx, l, s);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, W);
+    const bowl = ctx.createRadialGradient(C, C, 20, C, C, BOWL + 12);
+    bowl.addColorStop(0, '#3a342d'); bowl.addColorStop(0.8, '#26211c'); bowl.addColorStop(1, '#6a6054');
+    ctx.fillStyle = bowl;
+    ctx.beginPath(); ctx.arc(C, C, BOWL + 12, 0, 6.283); ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = rimFlash > 0.02 ? `rgba(255,${Math.round(110 - 70 * rimFlash)},60,${0.6 + 0.4 * rimFlash})` : '#8c8070';
+    ctx.beginPath(); ctx.arc(C, C, BOWL + 6, 0, 6.283); ctx.stroke();
+    ctx.drawImage(powder, 0, 0);
+    for (const l of lumps) if (l.hp > 0) drawBlob(l);
+
+    const px = C + pest.x, py = C + pest.y, r = cfg.pestleR * (pressing ? 0.94 : 1);
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    ctx.beginPath(); ctx.arc(px + 5, py + 6, r, 0, 6.283); ctx.fill();
+    const g = ctx.createRadialGradient(px - r * 0.3, py - r * 0.3, r * 0.1, px, py, r);
+    g.addColorStop(0, '#e3d9c4'); g.addColorStop(1, '#8f8470');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(px, py, r, 0, 6.283); ctx.fill();
+    ctx.lineWidth = 3 + glow * 3;
+    ctx.strokeStyle = heat > 0.6 && cfg.pressure ? `rgba(255,${Math.round(150 - 110 * heat)},40,0.95)`
+      : glow > 0.05 ? `rgba(107,229,138,${0.35 + 0.65 * glow})` : '#5c5446';
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(px, py, r * 0.55, angle, angle + 4.2); ctx.stroke();
+  }
+
+  function hud() {
+    const prog = score();
+    const left = lumps.filter((l) => l.hp > 0).length;
+    $('groundFill').style.width = Math.min(100, prog * 100) + '%';
+    $('timeFill').style.width = Math.max(0, 100 - (Math.max(0, t - COUNTDOWN) / cfg.duration) * 100) + '%';
+    $('techFill').style.width = Math.min(100, tech * 100) + '%';
+    $('left').textContent = left;
+    $('heatFill').style.width = (heat * 100) + '%';
+    $('heatFill').style.background = lockT > 0 ? '#e0452b' : '#e08a3a';
+    $('crackFill').style.width = Math.min(100, (rimHits / cfg.rimLimit) * 100) + '%';
+    $('warn').textContent = lockT > 0 ? 'Too hot! Let go.' : '';
+    const tier = tierFor(prog);
+    $('tierPreview').textContent = tier.multiplier > 0 ? tier.name : '-';
+  }
+
+  function step(ts) {
+    if (phase === 'done' || phase === 'idle') return;
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts; t += dt;
+
+    if (phase === 'countdown') {
+      const n = Math.ceil(COUNTDOWN - t);
+      $('overlayMain').textContent = n > 0 ? n : 'Grind!';
+      if (t >= COUNTDOWN) { phase = 'play'; $('overlay').classList.remove('on'); }
+      update(dt);
+    } else if (phase === 'play') {
+      update(dt);
+      if (cfg.rimHazard && rimHits >= cfg.rimLimit) { draw(); hud(); return finish(true); }
+      if (progress() >= 0.999 || t - COUNTDOWN >= cfg.duration) { draw(); hud(); return finish(false); }
+    }
+    draw(); hud();
+    raf = requestAnimationFrame(step);
+  }
+
+  function finish(cracked) {
+    phase = 'done';
+    $('cv').classList.remove('shake');
+    const sc = cracked ? 0 : Math.min(1, score());
+    const tier = tierFor(sc);
+    const ok = !cracked && tier.multiplier > 0;
+    const allDone = !cracked && progress() >= 0.999 && rimHits === 0;
+    $('overlayMain').textContent = cracked ? 'Cracked!' : (ok ? tier.name + '!' : 'Failed');
+    $('overlayMain').style.color = ok ? '#efece3' : '#e0654b';
+    $('overlaySub').textContent = cracked
+      ? `The mortar cracked  -  the ${cfg.potionName} was ruined`
+      : ok ? `${allDone ? 'Fully ground' : Math.round(sc * 100) + '% quality'}  -  potency x${tier.multiplier.toFixed(2)}`
+           : `Only ${Math.round(sc * 100)}% quality  -  the ${cfg.potionName} was ruined`;
+    $('overlay').classList.add('on');
+    setTimeout(() => {
+      $('root').classList.remove('on');
+      phase = 'idle';
+      if (typeof window.brewFinished === 'function') window.brewFinished(JSON.stringify({ score: sc, cracked: !!cracked }));
+    }, 1900);
+  }
+
+  // Called from the SKSE plugin with Invoke("startBrew({...})")
+  window.startBrew = (params) => {
+    const p = typeof params === 'string' ? JSON.parse(params) : params;
+    cfg = Object.assign({}, DEFAULTS, p || {});
+    cfg.tiers = (cfg.tiers && cfg.tiers.length ? cfg.tiers : DEFAULTS.tiers).slice().sort((a, b) => a.minScore - b.minScore);
+    pctx.clearRect(0, 0, W, W);
+    lumps = makeLumps();
+    totalHp = lumps.reduce((a, l) => a + l.hp0, 0) || 1;
+    pest = { x: 0, y: 0 }; target = { x: 0, y: 0 }; tech = 0; glow = 0; angle = 0; t = 0;
+    rimHits = 0; rimCd = 0; rimFlash = 0; mouseDown = false; pressing = false; heat = 0; lockT = 0;
+    $('rowHeat').classList.toggle('off', !cfg.pressure);
+    $('keyPress').style.display = cfg.pressure ? '' : 'none';
+    $('rowCrack').classList.toggle('off', !cfg.rimHazard);
+    $('title').textContent = 'Grinding ' + cfg.potionName;
+    $('sub').textContent = 'Move the mouse in circles to grind the lumps.' + (cfg.pressure ? ' Hold the left button to press harder.' : '');
+    const notes = [];
+    if (cfg.pressure) notes.push('pressing heats the mixture');
+    if (cfg.rimHazard) notes.push(`${cfg.rimLimit} rim hits crack the mortar`);
+    const named = Array.isArray(cfg.ingredientNames) && cfg.ingredientNames.length > 0;
+    $('hint').textContent = (named ? `Grinding ${cfg.ingredientNames.slice(0, 4).join(', ')}` : `${lumps.length} lumps`) + ', tougher ones need several passes' + (notes.length ? ' - ' + notes.join(', ') : '') + '.';
+    $('overlayMain').style.color = '#efece3';
+    $('overlaySub').textContent = '';
+    $('overlay').classList.remove('on');
+    $('root').classList.add('on');
+    phase = 'countdown';
+    cancelAnimationFrame(raf);
+    last = performance.now();
+    raf = requestAnimationFrame(step);
+  };
+
+  // pestle follows the mouse anywhere on screen, relative to the bowl centre
+  window.addEventListener('mousemove', (e) => {
+    const rect = cv.getBoundingClientRect();
+    target.x = (e.clientX - (rect.left + rect.width / 2)) * (W / rect.width);
+    target.y = (e.clientY - (rect.top + rect.height / 2)) * (W / rect.height);
+  });
+
+  window.addEventListener('mousedown', (e) => { if (e.button === 0) mouseDown = true; });
+  window.addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; });
+  window.addEventListener('blur', () => { mouseDown = false; });
+
+  // Browser preview: outside Skyrim there is no brewFinished listener, so run a demo brew.
+  window.addEventListener('load', () => setTimeout(() => {
+    if (typeof window.brewFinished !== 'function') {
+      window.brewFinished = (d) => console.log('brewFinished', d);
+      $('root').classList.add('on');
+      window.startBrew({ potionName: 'Potion of Healing', ingredientNames: ['Blue Mountain Flower', 'Frost Salts', 'Bear Claws'] });
+    }
+  }, 800));
+})();
+</script>
+</body>
+</html>

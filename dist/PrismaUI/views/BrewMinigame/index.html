@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Brew</title>
+<style>
+  * { box-sizing: border-box; margin: 0; user-select: none; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  html, body { height: 100%; background: transparent; color: #eee; overflow: hidden; }
+  #root { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
+  #root.on { display: flex; }
+  .panel { width: 540px; padding: 22px 28px 24px; background: rgba(9,9,9,.9); border: 1px solid rgba(255,255,255,.3);
+           border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+  h1 { font-size: 22px; font-weight: 600; text-align: center; color: #efece3; }
+  .sub { text-align: center; font-size: 13px; color: #9a978f; margin: 4px 0 18px; }
+  .stage { display: flex; gap: 34px; align-items: center; justify-content: center; }
+
+  .gauge { position: relative; width: 66px; height: 300px; border-radius: 33px; border: 2px solid #5a5148; overflow: hidden;
+           background: linear-gradient(to top, #3d6fc4 0%, #d6a23a 55%, #e0452b 100%); }
+  .zone { position: absolute; left: 0; right: 0; background: rgba(70,255,120,.32);
+          border-top: 2px solid #7dff9a; border-bottom: 2px solid #7dff9a; }
+  .hot { position: absolute; left: 0; right: 0; top: 0; background: rgba(255,40,20,.5); border-bottom: 2px dashed #ff8a70; }
+  .needle { position: absolute; left: -2px; right: -2px; height: 6px; margin-bottom: -3px; border-radius: 3px;
+            background: #fff; box-shadow: 0 0 10px #fff; }
+
+  .pot { position: relative; width: 180px; height: 150px; }
+  .pot .body { position: absolute; bottom: 0; left: 0; right: 0; height: 120px; border-radius: 20px 20px 90px 90px;
+               background: #2a2622; border: 3px solid #4b443c; overflow: hidden; }
+  .pot .liquid { position: absolute; left: 0; right: 0; bottom: 0; top: 28px; transition: background .1s; }
+  .pot .rim { position: absolute; top: 14px; left: -8px; right: -8px; height: 16px; border-radius: 8px; background: #4b443c; }
+  .pot.hit .body { box-shadow: 0 0 28px rgba(90,255,130,.65); }
+  .pot.over .body { box-shadow: 0 0 30px rgba(255,70,40,.85); border-color: #e0452b; }
+  .pot.gust .body { transform: translateX(3px); }
+  #boilFill { background: #e0452b; }
+  #warn { height: 18px; margin-top: -8px; margin-bottom: 8px; font-size: 13px; color: #ff8a70; }
+  .bubble { position: absolute; bottom: -10px; width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.35);
+            animation: rise 2s linear infinite; }
+  @keyframes rise { to { transform: translateY(-110px); opacity: 0; } }
+
+  .info { width: 150px; }
+  .label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8f8c84; margin-bottom: 4px; }
+  .bar { height: 10px; border-radius: 5px; background: #2b2722; overflow: hidden; margin-bottom: 16px; }
+  .bar > i { display: block; height: 100%; width: 0; }
+  #timeFill { background: #d9d5c8; }
+  #scoreFill { background: #6be58a; }
+  #tierPreview { font-size: 20px; font-weight: 600; color: #efece3; min-height: 26px; }
+  .hint { margin-top: 18px; text-align: center; font-size: 13px; color: #9a978f; }
+  #overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
+             background: rgba(10,8,6,.82); border-radius: 12px; }
+  #overlay.on { display: flex; }
+  #overlayMain { font-size: 54px; font-weight: 700; color: #efece3; }
+  #overlaySub { font-size: 16px; color: #bdb9ae; margin-top: 8px; }
+  .panelWrap { position: relative; }
+
+  /* ---- Skyrim-style menu theme: cold greys, thin white lines, square corners, spaced capitals ---- */
+  * { font-family: 'Futura Std', 'Futura', 'Century Gothic', 'Segoe UI', 'Trebuchet MS', sans-serif; }
+  #root { background: radial-gradient(ellipse at center, rgba(0,0,0,.42) 0%, rgba(0,0,0,.86) 100%); }
+  .panel { border-radius: 0; background: rgba(9,9,9,.9); border: 1px solid rgba(255,255,255,.3);
+           box-shadow: inset 0 0 0 4px rgba(9,9,9,.9), inset 0 0 0 5px rgba(255,255,255,.12), 0 0 60px rgba(0,0,0,.8); }
+  h1 { position: relative; padding-bottom: 16px; margin-bottom: 4px; font-size: 19px; font-weight: 300; letter-spacing: .26em;
+       text-transform: uppercase; color: #efece3; }
+  h1::after { content: ''; position: absolute; left: 10%; right: 10%; bottom: 3px; height: 1px;
+              background: linear-gradient(90deg, transparent, rgba(255,255,255,.65) 18%, rgba(255,255,255,.65) 82%, transparent); }
+  h1::before { content: ''; position: absolute; left: 50%; bottom: 0; width: 6px; height: 6px; margin-left: -4px; transform: rotate(45deg);
+               background: #0b0b0b; border: 1px solid rgba(255,255,255,.75); z-index: 1; }
+  .sub { color: #9a978f; letter-spacing: .05em; }
+  .sub b { color: #efece3; font-weight: 600; }
+  .label, .lb { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: #8f8c84; }
+  .bar { height: 7px; border-radius: 0; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.38); }
+  .bar > i { border-radius: 0; }
+  #timeFill { background: linear-gradient(#ebe8de, #a9a69b); }
+  #scoreFill, #qFill, #groundFill { background: linear-gradient(#a8d56c, #6c9c38); }
+  #boilFill, #spillFill, #crackFill { background: linear-gradient(#d65a4e, #9a2a22); }
+  #techFill { background: linear-gradient(#72a8ec, #3a6cb8); }
+  #heatFill { background: linear-gradient(#f4a64e, #d4602a); }
+  #tierPreview, #combo, #left { font-weight: 300; letter-spacing: .1em; text-transform: uppercase; color: #efece3; }
+  .hint { color: #9a978f; letter-spacing: .06em; }
+  #overlay { background: rgba(0,0,0,.88); border-radius: 0; }
+  #overlayMain { font-size: 44px; font-weight: 300; letter-spacing: .22em; text-transform: uppercase; }
+  #overlaySub { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: #bdb9ae; }
+  .keys { display: flex; justify-content: center; gap: 26px; margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.14);
+          font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: #9a978f; }
+  .keys .k { display: inline-block; min-width: 18px; padding: 1px 6px; margin-right: 6px; border: 1px solid rgba(255,255,255,.55);
+             color: #efece3; text-align: center; }
+  .gauge { border-radius: 2px; border: 1px solid rgba(255,255,255,.55); }
+  .pot .body { background: #232323; border-color: #5a5a58; }
+  .pot .rim { background: #5a5a58; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="panelWrap">
+    <div class="panel">
+      <h1 id="title">Brewing</h1>
+      <div class="sub">Hold <b>Space</b> or the <b>mouse button</b> to raise the heat. Stay in the green zone and out of the red.</div>
+      <div class="stage">
+        <div class="gauge" id="gauge"><div class="hot" id="hotband"></div><div class="zone" id="zone"></div><div class="needle" id="needle"></div></div>
+        <div class="pot" id="pot"><div class="rim"></div><div class="body"><div class="liquid" id="liquid"></div></div></div>
+        <div class="info">
+          <div class="label">Time left</div><div class="bar"><i id="timeFill"></i></div>
+          <div class="label">Quality</div><div class="bar"><i id="scoreFill"></i></div>
+          <div class="label">Boil-over risk</div><div class="bar"><i id="boilFill"></i></div>
+          <div id="warn"></div>
+          <div class="label">Current result</div><div id="tierPreview">-</div>
+        </div>
+      </div>
+      <div class="hint" id="hint"></div>
+      <div class="keys"><span><span class="k">Space</span>Heat</span><span><span class="k">Mouse</span>Heat</span></div>
+    </div>
+    <div id="overlay"><div id="overlayMain"></div><div id="overlaySub"></div></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const DEFAULTS = {
+    potionName: 'Potion', zoneWidth: 0.2, driftSpeed: 1.3, duration: 14,
+    gust: 0.5, overheatLevel: 0.85, overheatPenalty: 1, boilOver: 3,
+    tiers: [
+      { name: 'Failed', minScore: 0, multiplier: 0 }, { name: 'Success', minScore: 0.35, multiplier: 1.0 },
+      { name: 'Great', minScore: 0.55, multiplier: 1.25 }, { name: 'Excellent', minScore: 0.75, multiplier: 1.5 },
+      { name: 'Perfect', minScore: 0.9, multiplier: 1.75 }
+    ]
+  };
+  const COUNTDOWN = 0  /* no countdown: the brew starts immediately */;
+  const HEAT_UP = 0.6, HEAT_DOWN = -0.5, HEAT_LAG = 6;   // heat rises/falls with inertia
+  const GAUGE_H = 300;
+
+  let cfg, phase = 'idle', holding = false, last = 0, raf = 0;
+  let heat, vel, t, inZone, overTime, nextGust, gustFlash, phaseA, phaseB, zoneCenter;
+
+  function tierFor(score) {
+    let best = cfg.tiers[0];
+    for (const tier of cfg.tiers) if (score >= tier.minScore) best = tier;
+    return best;
+  }
+
+  function scoreNow() { return Math.max(0, inZone - cfg.overheatPenalty * overTime) / cfg.duration; }
+
+  function placeZone() {
+    const w = cfg.zoneWidth * GAUGE_H;
+    $('zone').style.height = w + 'px';
+    $('zone').style.bottom = (zoneCenter * GAUGE_H - w / 2) + 'px';
+  }
+
+  function render(score) {
+    $('needle').style.bottom = (heat * GAUGE_H) + 'px';
+    placeZone();
+    $('hotband').style.height = ((1 - cfg.overheatLevel) * GAUGE_H) + 'px';
+    $('boilFill').style.width = (cfg.boilOver > 0 ? Math.min(100, overTime / cfg.boilOver * 100) : 0) + '%';
+    // liquid goes from blue (cold) through gold to red (too hot)
+    const hue = 215 - heat * 215;
+    $('liquid').style.background = `hsl(${hue}, 65%, ${32 + heat * 10}%)`;
+    $('scoreFill').style.width = Math.min(100, score * 100) + '%';
+    const elapsed = Math.max(0, t - COUNTDOWN);
+    $('timeFill').style.width = Math.max(0, 100 - (elapsed / cfg.duration) * 100) + '%';
+    const tier = tierFor(score);
+    $('tierPreview').textContent = tier.multiplier > 0 ? tier.name : '-';
+  }
+
+  function step(ts) {
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts;
+    t += dt;
+
+    // the sweet spot wanders between the bottom of the gauge and just under the overheat line
+    const play = Math.max(0, t - COUNTDOWN);
+    const wob = cfg.driftSpeed;
+    const minC = cfg.zoneWidth / 2 + 0.03;
+    const maxC = Math.max(minC, Math.min(1 - cfg.zoneWidth / 2 - 0.03, cfg.overheatLevel - 0.02 - cfg.zoneWidth / 2));
+    const mid = (minC + maxC) / 2, R = (maxC - minC) / 2;
+    zoneCenter = mid + R * (0.75 * Math.sin(play * 0.9 * wob + phaseA) + 0.25 * Math.sin(play * 2.1 * wob + phaseB));
+
+    // random gusts kick the heat up or down
+    if (phase === 'play' && cfg.gust > 0 && play >= nextGust) {
+      vel += (Math.random() < 0.5 ? -1 : 1) * (0.3 + 0.3 * Math.random()) * cfg.gust;
+      nextGust = play + 1.2 + Math.random() * 1.8;
+      gustFlash = 0.15;
+    }
+    gustFlash = Math.max(0, gustFlash - dt);
+    $('pot').classList.toggle('gust', gustFlash > 0);
+
+    vel += ((holding ? HEAT_UP : HEAT_DOWN) - vel) * Math.min(1, dt * HEAT_LAG);
+    heat = Math.min(1, Math.max(0, heat + vel * dt));
+
+    if (phase === 'countdown') {
+      const n = Math.ceil(COUNTDOWN - t);
+      $('overlayMain').textContent = n > 0 ? n : 'Brew!';
+      if (t >= COUNTDOWN) { phase = 'play'; $('overlay').classList.remove('on'); }
+    } else if (phase === 'play') {
+      const inside = Math.abs(heat - zoneCenter) <= cfg.zoneWidth / 2;
+      const over = heat > cfg.overheatLevel;
+      if (inside) inZone += dt;
+      if (over) overTime += dt;
+      $('pot').classList.toggle('hit', inside);
+      $('pot').classList.toggle('over', over);
+      $('warn').textContent = over ? 'Too hot! Progress is draining.' : '';
+      if (cfg.boilOver > 0 && overTime >= cfg.boilOver) return finish(true);
+      if (play >= cfg.duration) return finish(false);
+    }
+    render(scoreNow());
+    raf = requestAnimationFrame(step);
+  }
+
+  function finish(boiledOver) {
+    phase = 'done';
+    const score = boiledOver ? 0 : Math.min(1, scoreNow());
+    const tier = tierFor(score);
+    const ok = !boiledOver && tier.multiplier > 0;
+    render(score);
+    $('pot').classList.remove('hit', 'over', 'gust');
+    $('warn').textContent = '';
+    $('overlayMain').textContent = boiledOver ? 'Boiled over!' : (ok ? tier.name + '!' : 'Failed');
+    $('overlayMain').style.color = ok ? '#efece3' : '#e0654b';
+    $('overlaySub').textContent = boiledOver
+      ? `Too hot for too long  -  the ${cfg.potionName} was ruined`
+      : ok ? `${Math.round(score * 100)}% quality  -  potency x${tier.multiplier.toFixed(2)}`
+           : `${Math.round(score * 100)}% quality  -  the ${cfg.potionName} was ruined`;
+    $('overlay').classList.add('on');
+    setTimeout(() => {
+      $('root').classList.remove('on');
+      phase = 'idle';
+      if (typeof window.brewFinished === 'function') window.brewFinished(JSON.stringify({ score, boiledOver: !!boiledOver }));
+    }, 1900);
+  }
+
+  // Called from the SKSE plugin with Invoke("startBrew({...})")
+  window.startBrew = (params) => {
+    const p = typeof params === 'string' ? JSON.parse(params) : params;
+    cfg = Object.assign({}, DEFAULTS, p || {});
+    cfg.tiers = (cfg.tiers && cfg.tiers.length ? cfg.tiers : DEFAULTS.tiers).slice().sort((a, b) => a.minScore - b.minScore);
+    heat = 0.15; vel = 0; t = 0; inZone = 0; overTime = 0; nextGust = 1.5; gustFlash = 0; holding = false;
+    phaseA = Math.random() * Math.PI * 2; phaseB = Math.random() * Math.PI * 2;
+    zoneCenter = 0.5;
+    $('title').textContent = 'Brewing ' + cfg.potionName;
+    $('hint').textContent = 'Time in the red drains your progress, and too long in the red boils the brew over.';
+    $('overlayMain').style.color = '#efece3';
+    $('overlaySub').textContent = '';
+    $('overlay').classList.remove('on');
+    $('root').classList.add('on');
+    phase = 'countdown';
+    grabKeyboard();
+    cancelAnimationFrame(raf);
+    last = performance.now();
+    raf = requestAnimationFrame(step);
+  };
+
+  // input: Space or mouse button
+  const press = (v) => { holding = v; };
+  // Prisma UI's embedded browser does not always fill in KeyboardEvent.code, so identify keys by code, key or keyCode.
+  const KEYCODE_IDS = { 32: 'Space', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 65: 'KeyA', 68: 'KeyD', 83: 'KeyS', 87: 'KeyW' };
+  const KEY_IDS = { ' ': 'Space', 'Spacebar': 'Space', 'Left': 'ArrowLeft', 'Up': 'ArrowUp', 'Right': 'ArrowRight', 'Down': 'ArrowDown' };
+  const keyIds = (e) => {
+    const ids = [];
+    if (e.code) ids.push(e.code);
+    if (e.key) ids.push(KEY_IDS[e.key] || (e.key.length === 1 ? 'Key' + e.key.toUpperCase() : e.key));
+    const kc = KEYCODE_IDS[e.keyCode || e.which];
+    if (kc) ids.push(kc);
+    return ids;
+  };
+  // make sure the page itself has keyboard focus (a mouse click is not needed)
+  const grabKeyboard = () => { try { window.focus(); document.body.tabIndex = -1; document.body.focus(); } catch (err) { /* ignore */ } };
+  const isSpace = (e) => keyIds(e).includes('Space');
+  const onDown = (e) => { if (e.__seenDown) return; e.__seenDown = true; if (isSpace(e)) { e.preventDefault(); press(true); } };
+  const onUp = (e) => { if (e.__seenUp) return; e.__seenUp = true; if (isSpace(e)) { e.preventDefault(); press(false); } };
+  window.addEventListener('keydown', onDown, true);
+  document.addEventListener('keydown', onDown, true);
+  window.addEventListener('keyup', onUp, true);
+  document.addEventListener('keyup', onUp, true);
+  window.addEventListener('mousedown', () => press(true));
+  window.addEventListener('mouseup', () => press(false));
+  window.addEventListener('blur', () => press(false));
+
+  // bubbles
+  for (let i = 0; i < 9; i++) {
+    const b = document.createElement('div');
+    b.className = 'bubble';
+    b.style.left = (10 + Math.random() * 80) + '%';
+    b.style.animationDelay = (Math.random() * 2) + 's';
+    b.style.animationDuration = (1.4 + Math.random() * 1.4) + 's';
+    $('liquid').appendChild(b);
+  }
+
+  // Browser preview: outside Skyrim there is no brewFinished listener, so run a demo brew.
+  window.addEventListener('load', () => setTimeout(() => {
+    if (typeof window.brewFinished !== 'function') {
+      window.brewFinished = (d) => console.log('brewFinished', d);
+      window.startBrew({ potionName: 'Potion of Healing', zoneWidth: 0.2, driftSpeed: 1.35 });
+    }
+  }, 800));
+})();
+</script>
+</body>
+</html>
