@@ -50,8 +50,10 @@ namespace SettingsMenu {
             if (c.batchEnabled) {
                 general.push_back(SP::SliderI("batchMax", "Largest batch", c.batchMax, 2, 100, " potions",
                                               "The most potions one batch can make, the first one included."));
-                general.push_back(SP::Toggle("batchExperience", "Extra potions give Alchemy experience", c.batchExperience,
-                                             "As if each potion had been crafted on its own."));
+                general.push_back(SP::SliderF("batchExperienceMult", "Experience per extra potion", c.batchExperienceMult,
+                                              0, 3, 0.05, 2, "x",
+                                              "Alchemy experience for each extra potion in a batch, as a multiple of what one "
+                                              "crafted potion gives. 1 = as if each were crafted on its own, 0 = none."));
             }
             general.push_back(SP::Header("Defaults"));
             general.push_back(SP::Button("reset", "Reset to defaults", [] { Settings::ResetToDefaults(); },

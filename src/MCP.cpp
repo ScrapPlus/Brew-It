@@ -58,7 +58,9 @@ namespace {
         }
         if (cfg.batchEnabled) {
             MarkIfChanged(SliderI("Largest batch##batchmax", &cfg.batchMax, 2, 100, "%d potions", nullptr));
-            MarkIfChanged(ImGuiMCP::Checkbox("Extra potions give Alchemy experience##batchxp", &cfg.batchExperience));
+            MarkIfChanged(Slider("Experience per extra potion##batchxp", &cfg.batchExperienceMult, 0.f, 3.f, "x%.2f",
+                                 "Alchemy experience for each extra potion, as a multiple of what one crafted potion gives. "
+                                 "1 = as if each were crafted on its own, 0 = none."));
         }
     }
 

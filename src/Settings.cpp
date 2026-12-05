@@ -35,7 +35,11 @@ void Settings::Load() {
     cfg.randomMortar = json.value("randomMortar", cfg.randomMortar);
     cfg.batchEnabled = json.value("batchEnabled", cfg.batchEnabled);
     cfg.batchMax = std::clamp(json.value("batchMax", cfg.batchMax), 1, 100);
-    cfg.batchExperience = json.value("batchExperience", cfg.batchExperience);
+    if (json.contains("batchExperienceMult")) {
+        cfg.batchExperienceMult = std::clamp(json.value("batchExperienceMult", cfg.batchExperienceMult), 0.f, 5.f);
+    } else if (json.contains("batchExperience")) {  // 1.2.0 on/off switch
+        cfg.batchExperienceMult = json.value("batchExperience", true) ? 1.f : 0.f;
+    }
     cfg.durationSeconds = std::clamp(json.value("durationSeconds", cfg.durationSeconds), 5.f, 40.f);
     cfg.zoneWidthAtSkill0 = std::clamp(json.value("zoneWidthAtSkill0", cfg.zoneWidthAtSkill0), 0.05f, 0.9f);
     cfg.zoneWidthAtSkill100 = std::clamp(json.value("zoneWidthAtSkill100", cfg.zoneWidthAtSkill100), 0.05f, 0.9f);
@@ -115,7 +119,7 @@ void Settings::Save() {
                                  {"randomMortar", cfg.randomMortar},
                                  {"batchEnabled", cfg.batchEnabled},
                                  {"batchMax", cfg.batchMax},
-                                 {"batchExperience", cfg.batchExperience},
+                                 {"batchExperienceMult", cfg.batchExperienceMult},
                                  {"durationSeconds", cfg.durationSeconds},
                                  {"zoneWidthAtSkill0", cfg.zoneWidthAtSkill0},
                                  {"zoneWidthAtSkill100", cfg.zoneWidthAtSkill100},

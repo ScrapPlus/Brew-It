@@ -4,7 +4,8 @@ SKSE plugin (CommonLibSSE-NG, built from SKSE_template_QY) that adds a minigame 
 stirring rhythm or mortar grinding. The minigame screens are web views hosted by Magelight UI. Settings are on an
 in-game Magelight page opened from Risa's All In One Menu, and on an SKSE Menu Framework page.
 
-Version 1.2.0 adds a random minigame option and batch brewing.
+Version 1.2.0 adds a random minigame option and batch brewing. 1.2.1 turns the random minigame on by default and makes
+the experience for extra batch potions a multiplier.
 
 ## Credits
 
@@ -18,18 +19,19 @@ Changes from the original release (GPL-3.0 section 5a):
 
 - 2026-12: 1.1.0, ported to Magelight UI from the PrismaUI source; in-game Magelight settings page opened from Risa's All In One Menu.
 - 2026-12: 1.2.0, random minigame option and batch brewing.
+- 2026-12: 1.2.1, random minigame on by default; batch experience is a multiplier on the experience per potion.
 
 Bundled third-party files keep their own licences (for example `MagelightUI_API.h`, MIT, (c) 2026 Severause).
 
 ## Random minigame (1.2.0)
 With "Random minigame" on, every brew picks one of the ticked minigames (heat control, stirring rhythm, mortar
-grinding), never the same one twice in a row when there is a choice. Off by default; the single chosen minigame is used then.
+grinding), never the same one twice in a row when there is a choice. On by default; turn it off to always play the chosen minigame.
 
 ## Batch brewing (1.2.0)
 After a craft, if you have the ingredients for more of the same potion, a "Batch brewing" window asks how many to make
 in total (arrow keys or the slider, Enter to brew, Esc for just the one). One minigame then decides the quality of the
-whole batch. The ingredients for the extra potions are taken from your inventory, and with "Extra potions give Alchemy
-experience" on they give experience as if each had been crafted by hand. The largest batch is set in the settings (25 by
+whole batch. The ingredients for the extra potions are taken from your inventory. Each extra potion gives the Alchemy
+experience of one crafted potion times "Experience per extra potion" (1.0 by default; 0 gives none). The largest batch is set in the settings (25 by
 default, up to 100); batch brewing can be switched off.
 
 ## Look

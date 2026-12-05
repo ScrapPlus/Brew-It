@@ -316,9 +316,11 @@ namespace {
         }
         player->AddObjectToContainer(potion, nullptr, extra, nullptr);
         g_pending->count += extra;
-        if (Settings::cfg.batchExperience) {
-            // vanilla grants Alchemy experience per crafted potion, scaled by its value
-            player->AddSkillExperience(RE::ActorValue::kAlchemy, static_cast<float>(potion->GetGoldValue()) * extra);
+        if (const float mult = Settings::cfg.batchExperienceMult; mult > 0.f) {
+            // vanilla grants Alchemy experience per crafted potion, scaled by its value; each extra potion
+            // gives that experience times the multiplier
+            const float perPotion = static_cast<float>(potion->GetGoldValue());
+            player->AddSkillExperience(RE::ActorValue::kAlchemy, perPotion * mult * static_cast<float>(extra));
         }
         g_usedIngredients.clear();  // our own removals are not a new craft
         logger::info("Batch: brewed {} more {} ({} in total)", extra, potion->GetName(), g_pending->count);
