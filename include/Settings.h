@@ -60,11 +60,11 @@ namespace Settings {
         float mortarCircleBias = 0.9f;               // 0 = any movement grinds, 1 = only circling grinds
         float mortarSpeedCap = 750.f;                // pixels per second beyond which extra speed adds nothing
 
-        // mortar add-ons (both off by default)
-        bool mortarRimHazard = false;                // pushing the pestle into the rim counts as a hit
+        // mortar add-ons (both on by default)
+        bool mortarRimHazard = true;                 // pushing the pestle into the rim counts as a hit
         int mortarRimHitLimit = 6;                   // rim hits before the mortar cracks and the brew is lost
         float mortarRimPenalty = 0.04f;              // share of the mixture lost per rim hit
-        bool mortarPressure = false;                 // hold the left mouse button to grind harder
+        bool mortarPressure = true;                  // hold the left mouse button to grind harder
         float mortarPressureMult = 2.f;              // grinding speed while pressing
         float mortarHeatPerSecond = 0.35f;           // heat gained per second of pressing
         float mortarCoolPerSecond = 0.25f;           // heat lost per second of not pressing

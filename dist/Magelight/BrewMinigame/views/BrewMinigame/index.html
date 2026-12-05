@@ -284,7 +284,7 @@
 
   // Browser preview: outside Skyrim there is no brewFinished listener, so run a demo brew.
   window.addEventListener('load', () => setTimeout(() => {
-    if (typeof window.brewFinished !== 'function') {
+    if (typeof window.brewFinished !== 'function' && !window.magelight) {
       window.brewFinished = (d) => console.log('brewFinished', d);
       window.startBrew({ potionName: 'Potion of Healing', zoneWidth: 0.2, driftSpeed: 1.35 });
     }

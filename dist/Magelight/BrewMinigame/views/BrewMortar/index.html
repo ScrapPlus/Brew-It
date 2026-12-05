@@ -1116,7 +1116,7 @@
 
   // Browser preview: outside Skyrim there is no brewFinished listener, so run a demo brew.
   window.addEventListener('load', () => setTimeout(() => {
-    if (typeof window.brewFinished !== 'function') {
+    if (typeof window.brewFinished !== 'function' && !window.magelight) {
       window.brewFinished = (d) => console.log('brewFinished', d);
       $('root').classList.add('on');
       window.startBrew({ potionName: 'Potion of Healing', ingredientNames: ['Blue Mountain Flower', 'Frost Salts', 'Bear Claws'] });

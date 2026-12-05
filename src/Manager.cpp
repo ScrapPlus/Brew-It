@@ -1,16 +1,20 @@
 #include "Manager.h"
 
+#include <atomic>
 #include <chrono>
+#include <cmath>
+#include <filesystem>
+#include <memory>
 #include <nlohmann/json.hpp>
 
 #include "Potion.h"
-#include "PrismaUI_API.h"
+#include "MagelightUI_API.h"
 #include "Settings.h"
 
 namespace {
     enum Game : int { kHeat = 0, kRhythm = 1, kMortar = 2 };
-    constexpr std::array<const char*, 3> kViewPaths{"BrewMinigame/index.html", "BrewRhythm/index.html",
-                                                    "BrewMortar/index.html"};
+    // Data/Magelight/BrewMinigame/views/<name>/index.html, one view per minigame
+    constexpr std::array<const char*, 3> kViewNames{"BrewMinigame", "BrewRhythm", "BrewMortar"};
 
     enum class Ruin { None, BoiledOver, Spilled, Cracked };
 
@@ -19,11 +23,18 @@ namespace {
         std::int32_t count{0};
     };
 
-    PRISMA_UI_API::IVPrismaUI1* g_prisma = nullptr;
-    std::array<PrismaView, 3> g_views{};
-    std::array<bool, 3> g_ready{};
+    namespace ML = MAGELIGHT_API;
+    const std::uint32_t kMinHost = ML::PackVersion(1, 5, 0);
+
+    const ML::MagelightApi4* g_ml = nullptr;
+    ML::ModId g_mod = 0;
+    std::array<ML::ViewId, 3> g_views{};
+    std::array<std::atomic<bool>, 3> g_failed{};  // the page failed to load
+    std::atomic<bool> g_dead{false};              // the overlay disabled itself
     int g_active = kHeat;                  // the view used for the brew that is currently running
     std::optional<PendingBrew> g_pending;  // only touched on the game's main thread
+    bool g_running = false;                // a minigame view is up for g_pending
+    bool g_entered = false;                // UIModeEntered seen for this run
 
     struct UsedIngredient {
         RE::FormID id{0};
@@ -159,10 +170,25 @@ namespace {
                 {"tiers", TiersJson()}};
     }
 
+    bool ViewUsable(int i) {
+        return g_ml && g_views[i] && !g_dead && !g_failed[i] && g_ml->IsViewValid(g_views[i]);
+    }
+
+    bool HasUiModeCancel() { return g_ml && g_ml->QueryCapability("uiModeCancel") == 1; }
+
+    void HideActive() {
+        if (!g_ml || !g_running) return;
+        g_running = false;
+        g_entered = false;
+        if (HasUiModeCancel()) g_ml->CancelUIModeRequest(g_mod);
+        g_ml->ReleaseUIMode(g_mod);
+        g_ml->ShowView(g_views[g_active], false);
+    }
+
     void StartMinigame() {
         if (!g_pending) return;
         const auto* potion = RE::TESForm::LookupByID<RE::AlchemyItem>(g_pending->potionID);
-        if (!potion) {
+        if (!potion || !ViewUsable(SelectedGame())) {
             g_pending.reset();
             return;
         }
@@ -172,19 +198,40 @@ namespace {
         const auto params = g_active == kRhythm   ? BuildRhythmParams(potion)
                             : g_active == kMortar ? BuildMortarParams(potion, ingredientNames)
                                                   : BuildHeatParams(potion);
-        const std::string script = "startBrew(" + params.dump() + ")";
-        g_prisma->Show(g_views[g_active]);
-        g_prisma->Focus(g_views[g_active]);
-        g_prisma->Invoke(g_views[g_active], script.c_str());
+        const auto view = g_views[g_active];
+
+        std::uint32_t flags = ML::kUIModeFlagNoTextEntry;
+        if (HasUiModeCancel()) flags |= ML::kUIModeFlagReclaim;  // a brew right after the last one keeps the mode
+        g_ml->ShowView(view, true);
+        if (g_ml->RequestUIMode(view, flags) != ML::Result::Ok) {
+            // another mod's page holds the screen: the plain potion stays as crafted
+            logger::warn("Could not start the brew minigame: UI mode is held by another view");
+            g_ml->ShowView(view, false);
+            g_pending.reset();
+            return;
+        }
+        g_running = true;
+        g_entered = false;
+        g_ml->RaiseView(view);
+        const std::string script =
+            "startBrew(" + params.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace) + ")";
+        g_ml->InvokeJS(view, script.c_str());
+    }
+
+    // The player left the minigame without finishing it (Esc, the host's toggle key, a load).
+    // Nothing is lost: the plain potion they crafted stays.
+    void CancelBrew() {
+        if (!g_pending) return;
+        g_pending.reset();
+        HideActive();
+        Notify("Brewing cancelled.");
     }
 
     void ApplyResult(float score, Ruin ruin) {
         if (!g_pending) return;
         const PendingBrew pending = *g_pending;
         g_pending.reset();
-
-        g_prisma->Unfocus(g_views[g_active]);
-        g_prisma->Hide(g_views[g_active]);
+        HideActive();
 
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* potion = RE::TESForm::LookupByID<RE::AlchemyItem>(pending.potionID);
@@ -200,13 +247,13 @@ namespace {
                               : ruin == Ruin::Spilled  ? "The brew was spilled"
                               : ruin == Ruin::Cracked  ? "The mortar cracked"
                                                        : "The brew failed";
-            Notify(std::format("{}. The {} was ruined.", why, name).c_str());
+            Notify(std::format("{}. The {} was ruined.", why, name));
             return;
         }
 
         if (std::abs(tier.multiplier - 1.f) < 0.001f) {
             // 1.0x is the normal potion: nothing to replace
-            Notify(std::format("{} brew! {}", tier.name, name).c_str());
+            Notify(std::format("{} brew! {}", tier.name, name));
             return;
         }
 
@@ -215,51 +262,144 @@ namespace {
 
         player->RemoveItem(potion, pending.count, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
         player->AddObjectToContainer(boosted, nullptr, pending.count, nullptr);
-        Notify(std::format("{} brew! {} x{:.2f} potency", tier.name, name, tier.multiplier).c_str());
+        Notify(std::format("{} brew! {} x{:.2f} potency", tier.name, name, tier.multiplier));
     }
 
-    // Runs when a web view reports the finished brew: {"score": 0.0 - 1.0, "boiledOver"?: bool, "spilled"?: bool}
-    void OnBrewFinished(const char* data) {
-        float score = 0.f;
-        Ruin ruin = Ruin::None;
+    struct BrewResult {
+        ML::ViewId view;
+        float score;
+        Ruin ruin;
+    };
+
+    void OnBrewFinishedGameThread(void* user) {
+        std::unique_ptr<BrewResult> r(static_cast<BrewResult*>(user));
+        if (!g_running || !g_pending || r->view != g_views[g_active]) return;  // late or stray message
+        ApplyResult(r->score, r->ruin);
+    }
+
+    // Magelight's render/page thread: parse a copy, then hand it to the game thread.
+    // {"score": 0.0 - 1.0, "boiledOver"?: bool, "spilled"?: bool, "cracked"?: bool}
+    void OnBrewFinished(ML::ViewId view, const char* data, void*) {
+        auto r = std::make_unique<BrewResult>(BrewResult{view, 0.f, Ruin::None});
         const auto json = nlohmann::json::parse(data ? data : "", nullptr, false);
         if (json.is_object()) {
-            score = std::clamp(json.value("score", 0.f), 0.f, 1.f);
-            if (json.value("boiledOver", false)) ruin = Ruin::BoiledOver;
-            else if (json.value("spilled", false)) ruin = Ruin::Spilled;
-            else if (json.value("cracked", false)) ruin = Ruin::Cracked;
+            const auto s = json.value("score", 0.0);
+            r->score = std::isfinite(s) ? std::clamp(static_cast<float>(s), 0.f, 1.f) : 0.f;
+            if (json.value("boiledOver", false)) r->ruin = Ruin::BoiledOver;
+            else if (json.value("spilled", false)) r->ruin = Ruin::Spilled;
+            else if (json.value("cracked", false)) r->ruin = Ruin::Cracked;
         } else {
             logger::warn("brewFinished sent unreadable data, treating the brew as failed");
         }
-
-        SKSE::GetTaskInterface()->AddTask([score, ruin] { ApplyResult(score, ruin); });
+        if (g_ml && g_ml->PostGameTask(&OnBrewFinishedGameThread, r.get()) == ML::Result::Ok) r.release();
     }
 
-    void OnDomReady(PrismaView view) {
-        g_prisma->Hide(view);
-        for (std::size_t i = 0; i < g_views.size(); ++i) {
-            if (g_views[i] == view) {
-                g_ready[i] = true;
-                logger::info("View {} ready", kViewPaths[i]);
-            }
+    // Magelight events, on the game thread
+    void OnEvent(const ML::EventData* ev, void*) {
+        if (!ev) return;
+        if (ev->type == ML::Event::RenderDead) {
+            g_dead = true;
+            logger::error("Magelight disabled its overlay: the brewing minigame is off for this session");
+            CancelBrew();
+            return;
         }
+        int index = -1;
+        for (int i = 0; i < 3; ++i) {
+            if (g_views[i] && ev->view == g_views[i]) index = i;
+        }
+        if (index < 0) return;
+        switch (ev->type) {
+            case ML::Event::ViewDomReady:
+                logger::info("View {} ready", kViewNames[index]);
+                break;
+            case ML::Event::ViewLoadFailed:
+                g_failed[index] = true;
+                logger::error("A minigame page failed to load: {}", ev->detail ? ev->detail : "");
+                if (g_running && index == g_active) CancelBrew();
+                break;
+            case ML::Event::UIModeEntered:
+                if (g_running && index == g_active) g_entered = true;
+                break;
+            case ML::Event::UIModeExited:
+                if (g_running && g_entered && index == g_active) CancelBrew();
+                g_entered = false;
+                break;
+            case ML::Event::UIModeRefused:
+                if (g_running && index == g_active) {
+                    logger::warn("Could not start the brew minigame: UI mode is held by another view");
+                    g_running = false;
+                    g_ml->ShowView(g_views[index], false);
+                    g_pending.reset();
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    void OnLog(int level, const char* msg, void*) {
+        if (!msg) return;
+        if (level >= 2) logger::error("[Magelight] {}", msg);
+        else if (level == 1) logger::warn("[Magelight] {}", msg);
+        else logger::info("[Magelight] {}", msg);
+    }
+
+    std::string PagePath(const char* name) {
+        wchar_t buf[MAX_PATH]{};
+        GetModuleFileNameW(nullptr, buf, MAX_PATH);
+        const auto p = std::filesystem::path(buf).parent_path() / L"Data" / L"Magelight" / L"BrewMinigame" / L"views" /
+                       std::filesystem::path(name) / L"index.html";
+        const auto u = p.u8string();
+        return std::string(reinterpret_cast<const char*>(u.data()), u.size());
     }
 }
 
 bool Manager::Init() {
-    g_prisma = static_cast<PRISMA_UI_API::IVPrismaUI1*>(
-        PRISMA_UI_API::RequestPluginAPI(PRISMA_UI_API::InterfaceVersion::V1));
-    if (!g_prisma) {
-        logger::error("Prisma UI is not installed or its API could not be initialised");
+    const auto* api = ML::RequestApi4();
+    if (!api || api->hostVersionNumber < kMinHost) {
+        logger::error("Magelight UI 1.5.0 or newer is not installed or its API could not be initialised");
         return false;
     }
-
-    // Both minigames are loaded hidden so the mode can be switched from the settings page at any time.
-    for (std::size_t i = 0; i < g_views.size(); ++i) {
-        g_views[i] = g_prisma->CreateView(kViewPaths[i], OnDomReady);
-        g_prisma->RegisterJSListener(g_views[i], "brewFinished", OnBrewFinished);
+    ML::ModDesc md{};
+    md.size = sizeof(md);
+    md.modId = "BrewMinigame";
+    md.displayName = "Brew It";
+    md.modVersion = ML::PackVersion(1, 1, 0);
+    md.minHostVersion = kMinHost;
+    md.callbackThread = ML::CallbackThread::GameThread;
+    md.onEvent = &OnEvent;
+    md.onLog = &OnLog;
+    if (api->RegisterMod(&md, &g_mod) != ML::Result::Ok) {
+        logger::error("Magelight UI 1.5.0 or newer is not installed or its API could not be initialised");
+        return false;
     }
-    return true;
+    g_ml = api;
+
+    // All three minigames are created hidden so the mode can be switched from the settings at any time.
+    bool any = false;
+    for (std::size_t i = 0; i < g_views.size(); ++i) {
+        const auto page = PagePath(kViewNames[i]);
+        ML::ViewDesc vd{};
+        vd.size = sizeof(vd);
+        vd.name = kViewNames[i];
+        vd.htmlPath = page.c_str();
+        vd.anchor = ML::Anchor::TopLeft;
+        vd.fullscreen = true;
+        vd.clickThrough = false;
+        vd.startVisible = false;
+        vd.layer = ML::Layer::System;
+        ML::ViewId view = 0;
+        if (g_ml->CreateViewEx(g_mod, &vd, &view) != ML::Result::Ok || !view) {
+            logger::error("View {} refused: {}", kViewNames[i],
+                          g_ml->GetLastErrorMessage ? g_ml->GetLastErrorMessage(g_mod) : "");
+            continue;
+        }
+        g_views[i] = view;
+        g_ml->RegisterJSListenerEx(view, "brewFinished", &OnBrewFinished, nullptr);
+        logger::info("View {} created", kViewNames[i]);
+        any = true;
+    }
+    return any;
 }
 
 void Manager::NoteIngredientUsed(const RE::IngredientItem* ingredient) {
@@ -272,7 +412,7 @@ void Manager::NoteIngredientUsed(const RE::IngredientItem* ingredient) {
 void Manager::ClearUsedIngredients() { g_usedIngredients.clear(); }
 
 void Manager::OnPotionCrafted(RE::AlchemyItem* potion, std::int32_t count) {
-    if (!Settings::cfg.enabled || !g_ready[SelectedGame()] || g_pending || !potion) return;
+    if (!Settings::cfg.enabled || !ViewUsable(SelectedGame()) || g_pending || !potion) return;
 
     g_pending = PendingBrew{potion->GetFormID(), count};
     SKSE::GetTaskInterface()->AddTask([] { StartMinigame(); });

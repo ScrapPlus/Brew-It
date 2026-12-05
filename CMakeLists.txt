@@ -16,9 +16,9 @@ add_include_folder(include)
 list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 
 # Set your project name. This will be the name of your SKSE .dll file.
-set(AUTHOR_NAME "AUTHORNAME")
+set(AUTHOR_NAME "kuroishitam")
 set(PRODUCT_NAME "BrewMinigame")
-project(${PRODUCT_NAME} VERSION 0.1.0.0 LANGUAGES CXX)
+project(${PRODUCT_NAME} VERSION 1.1.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)

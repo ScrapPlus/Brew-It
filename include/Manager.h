@@ -1,7 +1,7 @@
 #pragma once
 
 namespace Manager {
-    // Call on kDataLoaded. Connects to Prisma UI and creates the (hidden) minigame view.
+    // Call on kDataLoaded. Connects to Magelight UI and creates the (hidden) minigame views.
     bool Init();
 
     // Called for every ingredient the craft consumes (used to show the real ingredients in the mortar minigame).
