@@ -1,4 +1,4 @@
-#include "Manager.h"
+﻿#include "Manager.h"
 
 #include <atomic>
 #include <chrono>
@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <memory>
 #include <random>
+#include <thread>
 #include <nlohmann/json.hpp>
 
 #include "Potion.h"
@@ -630,9 +631,19 @@ void Manager::ClearUsedIngredients() { g_usedIngredients.clear(); }
 void Manager::OnPotionCrafted(RE::AlchemyItem* potion, std::int32_t count) {
     if (!Settings::cfg.enabled || !AnyGameUsable() || g_pending || !potion) return;
 
-    PendingBrew brew{potion->GetFormID(), count};
-    brew.ingredients = RecentIngredientIDs();
-    brew.ingredientNames = TakeUsedIngredientNames(potion);  // clears the list
-    g_pending = std::move(brew);
-    SKSE::GetTaskInterface()->AddTask([] { BeginBrew(); });
+    g_pending = PendingBrew{potion->GetFormID(), count};
+    // The game can add the potion before it removes the ingredients, so the used ingredients are read a
+    // moment later (game thread), once their removal events have come in.
+    std::thread([] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        SKSE::GetTaskInterface()->AddTask([] {
+            if (!g_pending) return;
+            const auto* crafted = RE::TESForm::LookupByID<RE::AlchemyItem>(g_pending->potionID);
+            g_pending->ingredients = RecentIngredientIDs();
+            g_pending->ingredientNames = TakeUsedIngredientNames(crafted);  // clears the list
+            logger::info("Crafted {}: {} ingredient(s) seen, batch limit {}", crafted ? crafted->GetName() : "?",
+                         g_pending->ingredients.size(), BatchLimit(*g_pending));
+            BeginBrew();
+        });
+    }).detach();
 }

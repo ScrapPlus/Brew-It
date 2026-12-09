@@ -1,4 +1,4 @@
-# It's recommended to set a minimum CMake version.
+﻿# It's recommended to set a minimum CMake version.
 # If you use CMake features from higher versions, update this to match.
 cmake_minimum_required(VERSION 3.21)
 
@@ -18,7 +18,7 @@ list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 # Set your project name. This will be the name of your SKSE .dll file.
 set(AUTHOR_NAME "kuroishitam")
 set(PRODUCT_NAME "BrewMinigame")
-project(${PRODUCT_NAME} VERSION 1.2.1.0 LANGUAGES CXX)
+project(${PRODUCT_NAME} VERSION 1.2.2.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
