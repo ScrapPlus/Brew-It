@@ -32,13 +32,17 @@ namespace SettingsMenu {
                 SP::Toggle("randomMinigame", "Random minigame each brew", c.randomMinigame,
                            "Every brew picks one of the ticked minigames below, never the same one twice in a row."),
             };
-            if (c.randomMinigame) {
-                general.push_back(SP::Toggle("randomHeat", "Heat control can come up", c.randomHeat));
-                general.push_back(SP::Toggle("randomRhythm", "Stirring rhythm can come up", c.randomRhythm));
-                general.push_back(SP::Toggle("randomMortar", "Mortar grinding can come up", c.randomMortar));
-                if (!c.randomHeat && !c.randomRhythm && !c.randomMortar) {
-                    general.push_back(SP::Note("Nothing ticked: the minigame chosen below is used."));
-                }
+            general.push_back(SP::Header("In rotation"));
+            general.push_back(SP::Toggle("randomHeat", "Heat control", c.randomHeat,
+                                         "Ticked minigames are the ones a random brew can pick."));
+            general.push_back(SP::Toggle("randomRhythm", "Stirring rhythm", c.randomRhythm,
+                                         "Ticked minigames are the ones a random brew can pick."));
+            general.push_back(SP::Toggle("randomMortar", "Mortar grinding", c.randomMortar,
+                                         "Ticked minigames are the ones a random brew can pick."));
+            if (!c.randomMinigame) {
+                general.push_back(SP::Note("Random minigame is off: the rotation is not used."));
+            } else if (!c.randomHeat && !c.randomRhythm && !c.randomMortar) {
+                general.push_back(SP::Note("Nothing ticked: the minigame chosen below is used."));
             }
             general.push_back(SP::Choice("minigame", c.randomMinigame ? "Minigame when random is off" : "Minigame", c.minigame,
                                          {"Heat control", "Stirring rhythm", "Mortar grinding"},

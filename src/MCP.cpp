@@ -1,4 +1,4 @@
-#include "MCP.h"
+﻿#include "MCP.h"
 
 #include "Settings.h"
 #include "SKSEMenuFramework.h"
@@ -42,13 +42,13 @@ namespace {
         if (ImGuiMCP::IsItemHovered()) {
             ImGuiMCP::SetTooltip("%s", "Every brew picks one of the ticked minigames, never the same one twice in a row.");
         }
-        if (cfg.randomMinigame) {
-            MarkIfChanged(ImGuiMCP::Checkbox("Heat control##rheat", &cfg.randomHeat));
-            ImGuiMCP::SameLine();
-            MarkIfChanged(ImGuiMCP::Checkbox("Stirring rhythm##rrhythm", &cfg.randomRhythm));
-            ImGuiMCP::SameLine();
-            MarkIfChanged(ImGuiMCP::Checkbox("Mortar grinding##rmortar", &cfg.randomMortar));
-        }
+        ImGuiMCP::Text("In rotation:");
+        ImGuiMCP::SameLine();
+        MarkIfChanged(ImGuiMCP::Checkbox("Heat control##rheat", &cfg.randomHeat));
+        ImGuiMCP::SameLine();
+        MarkIfChanged(ImGuiMCP::Checkbox("Stirring rhythm##rrhythm", &cfg.randomRhythm));
+        ImGuiMCP::SameLine();
+        MarkIfChanged(ImGuiMCP::Checkbox("Mortar grinding##rmortar", &cfg.randomMortar));
 
         ImGuiMCP::SeparatorText("Batch brewing");
         MarkIfChanged(ImGuiMCP::Checkbox("Batch brewing##batch", &cfg.batchEnabled));
